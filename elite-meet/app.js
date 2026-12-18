@@ -104,7 +104,7 @@ function cons() {
     try { for (const g of L) { await INVITE.draw(cv, g); await call('card', { no: g.no, jpg: cv.toDataURL('image/jpeg', .85).split(',')[1] }, 60000); g.card = true; $('prog').textContent = ++i + ' / ' + L.length + ' invitation தயார்'; } } catch (e) { toast(e.message); }
     S.sending = false; load();
   };
-  const send = (kind, word, n) => sure(n + ' பேருக்கு ' + word + ' அனுப்பவா?', async () => {
+  const send = (kind, word, n) => sure(n + ' families-க்கு ' + word + ' அனுப்பவா?', async () => {
     S.sending = true; let sent = 0, bad = 0; $('iv').disabled = $('th').disabled = true;
     try { for (;;) { const r = await call('batch', { kind }, 90000); sent += r.sent; bad += r.failed; toast(sent + ' அனுப்பியது' + (r.left ? ', ' + r.left + ' மீதி' : '')); if (!r.left || r.busy || !(r.sent + r.failed) || r.failed > 2) { if (r.error) toast('Error: ' + r.error); break; } } } catch (e) { toast(e.message); }
     S.sending = false; load();
@@ -230,7 +230,7 @@ async function admit(g, n, id, late) {
   paint('done', 'Welcome!', n + ' பேர் உள்ளே', who(x) + (off ? '<p>Network இல்லை. Phone-ல் சேமிக்கப்பட்டது.</p>' : '') + '<button id="cl">அடுத்த scan</button>'); $('cl').onclick = hide; timer = setTimeout(hide, 2200);
 }
 
-window.APP = { S, load, stopCam, go(k) { key = k; S.tab = ''; S.open = null; stopCam(); load(true); } };
+window.APP = { S, load, stopCam, go(k) { key = k; S.tab = ''; S.open = null; stopCam(); $('toast').hidden = true; scrollTo(0, 0); load(true); } };
 if (demo) demo.bar();
 load(true).then(flush);
 }
