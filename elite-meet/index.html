@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="ta">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#4a1760">
+<title>Royal Matchmaking – Elite Families Meet</title>
+<link rel="icon" href="img/dream-alliance.png"><link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header><img src="img/dream-alliance.png" alt="Dream Alliance Matrimonial Services" id="logo"><div id="me"></div></header>
+<div id="demoBar" hidden></div>
+<nav id="nav" hidden></nav>
+<main id="main"><p class="load">திறக்கிறது…</p></main>
+<div id="res" role="dialog" aria-modal="true" aria-live="assertive" hidden></div>
+<div id="toast" role="status" hidden></div>
+<script src="lib/jsQR.js"></script><script src="lib/qrcode.js"></script><script src="invite.js"></script>
+<script>if (new URLSearchParams(location.search).has('demo')) document.write('<script src="demo.js"><\/script>');</script>
+<script src="app.js"></script>
+</body>
+</html>
