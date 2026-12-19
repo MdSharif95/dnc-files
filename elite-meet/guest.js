@@ -5,6 +5,8 @@ window.GUEST = (() => {
   const mem = { get(k) { try { return localStorage.getItem('em-' + k) || ''; } catch (e) { return ''; } }, set(k, v) { try { localStorage.setItem('em-' + k, v); } catch (e) {} } };
   const sid = new URLSearchParams(location.search).get('s') || window.SID || '';
   let g = '', form = false, fbOnly = false, D = null, skew = 0, tick, poll, side = 'all', q = '', run = 0;
+  /* the Tamil pages greet in Tamil */
+  const ta = s => String(s || '').replace(/^Thiru \/ Thirumathi /, 'திரு / திருமதி ').replace(/^Thirumathi /, 'திருமதி ').replace(/^Thiru /, 'திரு ').replace(/^Selvi /, 'செல்வி ').replace(/^Selvan /, 'செல்வன் ');
   const no = s => String(s).replace(/^([A-Z]+)(\d)/, '$1 $2'), now = () => Date.now() + skew, nap = ms => new Promise(r => setTimeout(r, ms));
   /* 150 phones may call together. A busy answer is tried again after a short, uneven wait. */
   async function call(action, d) {
@@ -29,7 +31,7 @@ window.GUEST = (() => {
     if (form && !g) return askId(); await load(my);
   }
   async function load(my) {
-    try { const r = await call('gMe'); if (my !== run) return; D = r; me(D.name); draw(); }
+    try { const r = await call('gMe'); if (my !== run) return; D = r; D.name = ta(D.name); me(D.name); draw(); }
     catch (e) { if (my !== run) return; if (form && e.gone) { mem.set('form', ''); g = ''; return askId(); } $('main').innerHTML = '<div class="load"><h2>' + esc(e.message) + '</h2><br><button class="go" id="re">மீண்டும் முயற்சி</button></div>'; $('re').onclick = () => load(run); }
   }
   /* the printed form's QR is the same for everyone, so the guest says who they are once */
@@ -39,7 +41,7 @@ window.GUEST = (() => {
       const v = $('gid').value.trim(); if (!v) return; $('gok').disabled = true; $('gm').textContent = 'சரிபார்க்கிறது…'; let dev = mem.get('dev'); if (!dev) mem.set('dev', dev = Array.from(crypto.getRandomValues(new Uint8Array(8)), x => x.toString(16).padStart(2, '0')).join(''));
       try {
         const r = await call('gForm', { no: v, dev }); $('gm').textContent = ''; $('gok').disabled = false;
-        ask(esc(r.name), 'ID ' + esc(no(r.id)) + '<br>இது நீங்கள்தானா? ஆம் என்றால் இந்த phone இந்த ID-க்கு lock ஆகும்.', '<button id="y">ஆம், நான்தான்</button><button class="gh" id="n">இல்லை, ID தவறு</button>');
+        ask(esc(ta(r.name)), 'ID ' + esc(no(r.id)) + '<br>இது நீங்கள்தானா? ஆம் என்றால் இந்த phone இந்த ID-க்கு lock ஆகும்.', '<button id="y">ஆம், நான்தான்</button><button class="gh" id="n">இல்லை, ID தவறு</button>');
         $('y').onclick = () => { g = r.g; mem.set('form', g); shut(); load(run); }; $('n').onclick = () => { shut(); $('gid').select(); };
       } catch (e) { $('gm').textContent = e.message; $('gok').disabled = false; }
     };
@@ -51,7 +53,7 @@ window.GUEST = (() => {
   function count() {
     $('main').innerHTML = hero('வணக்கம், ' + esc(D.name), 'Royal Matchmaking · Elite Families Meet') + '<div style="text-align:center;display:grid;gap:14px"><h2>Profiles பக்கம் திறக்க இன்னும்</h2><div class="cd" id="cd" role="timer"></div><p>' + new Date(D.open).toLocaleString('en-IN', { weekday: 'long', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' }) + '</p></div><div class="step"><h2>எப்படிப் பயன்படுத்துவது?</h2><p>1. Meeting தொடங்கியதும் இந்தப் பக்கம் தானாகத் திறக்கும்.</p><p>2. திரையில் காட்டும் profile பிடித்திருந்தால், அதன் எண்ணை இங்கே தேடுங்கள்.</p><p>3. <b>Interested</b> தொடுங்கள். எங்கள் team உங்களைத் தொடர்புகொள்வார்கள்.</p></div>';
     const f = () => { let s = Math.max(0, Math.ceil((D.open - now()) / 1000)); if (!s) { clearInterval(tick); $('cd').innerHTML = '<p>திறக்கிறது…</p>'; return setTimeout(() => load(run), window.DEMO ? 300 : Math.random() * 12000); } const p = [Math.floor(s / 86400), Math.floor(s / 3600) % 24, Math.floor(s / 60) % 60, s % 60], n = ['நாள்', 'மணி', 'நிமிடம்', 'நொடி']; $('cd').innerHTML = p.map((x, i) => i || x ? '<div><b>' + String(x).padStart(2, '0') + '</b>' + n[i] + '</div>' : '').join(''); };
-    f(); tick = setInterval(f, 1000); poll = setInterval(() => { if (document.visibilityState === 'visible' && D.open - now() > 60000) call('gMe').then(r => { if (D && r.open !== D.open) { D = r; draw(); } }, () => {}); }, 120000 + Math.random() * 60000);
+    f(); tick = setInterval(f, 1000); poll = setInterval(() => { if (document.visibilityState === 'visible' && D.open - now() > 60000) call('gMe').then(r => { if (D && r.open !== D.open) { D = r; D.name = ta(D.name); draw(); } }, () => {}); }, 120000 + Math.random() * 60000);
   }
   function wait() {
     $('main').innerHTML = hero('வணக்கம், ' + esc(D.name), 'Elite Families Meet') + '<div class="step"><h2>முதலில் entry செய்யவும்</h2><p>Reception-ல் உங்கள் QR-ஐக் காட்டுங்கள், அல்லது ID சொல்லுங்கள். உள்ளே வந்ததும் profiles இங்கே தெரியும்.</p><button class="go" id="re">Entry ஆகிவிட்டது, திற</button></div>'; $('re').onclick = () => { $('re').disabled = true; load(run); };
@@ -60,7 +62,7 @@ window.GUEST = (() => {
         $('main').innerHTML = '<div class="hero"><h1>Interested profiles</h1><p>பிடித்த profile-ன் எண்ணைத் தேடி, Interested தொடுங்கள்</p><div class="n"><b id="pc"></b><span>profiles<br>தேர்வு செய்தீர்கள்</span></div></div><label>Profile எண் அல்லது பெயர்<input id="gq" type="search" inputmode="search" autocomplete="off" value="' + esc(q) + '" placeholder="RD 101"></label>' + '<div class="seg" id="gs"><button data-s="all">எல்லாம்</button><button data-s="my">தேர்வு செய்தவை</button></div>' + '<div id="gl"></div>' + (form ? '<button id="nt">இது என் ID இல்லை</button>' : '');
     $('gq').oninput = () => { q = $('gq').value; rows(); }; $('gs').onclick = e => { if (e.target.dataset.s) { side = e.target.dataset.s; rows(); } }; $('gl').onclick = e => { const b = e.target.closest('[data-p]'); if (b) like(D.list.find(p => p.no === b.dataset.p)); };
     if ($('nt')) $('nt').onclick = () => { mem.set('form', ''); start('form'); }; rows();
-    poll = setInterval(() => { if (document.visibilityState === 'visible' && $('res').hidden) call('gMe').then(r => { const ch = r.phase !== D.phase || r.wait !== D.wait || (r.list || []).length !== D.list.length; D = r; ch ? draw() : rows(); }, () => {}); }, 90000 + Math.random() * 60000);
+    poll = setInterval(() => { if (document.visibilityState === 'visible' && $('res').hidden) call('gMe').then(r => { const ch = r.phase !== D.phase || r.wait !== D.wait || (r.list || []).length !== D.list.length; D = r; D.name = ta(D.name); ch ? draw() : rows(); }, () => {}); }, 90000 + Math.random() * 60000);
   }
   function rows() {
     if (!$('gl')) return; const mine = new Set(D.picks), f = q.toLowerCase().replace(/\s/g, ''); $('pc').textContent = mine.size; $('gs').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.s === side));
