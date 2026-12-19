@@ -161,9 +161,11 @@ function why0(sent, bad) {
   return [sent ? sent + ' பேருக்கு ஏற்கெனவே அனுப்பியாச்சு.' : '', f ? f + ' பேருக்கு போகவில்லை. கீழே Failed பட்டியலில் காரணம் பார்த்து, "மீண்டும் அனுப்பத் தயார் செய்" தொடவும்.' : '', w ? w + ' பேருக்கு mobile எண் தவறு. Guests-ல் அவர் பெயரைத் தொட்டு எண்ணைத் திருத்தவும்.' : ''].filter(Boolean).join(' ') || 'அனுப்ப யாரும் இல்லை.';
 }
 async function put(o) { try { await call('save', { set: o }); toast('Save ஆனது'); await load(); if (['msg', 'set'].includes(S.tab)) draw(); } catch (e) { toast(e.message); } }
-const need = () => S.g.filter(g => g.code && !g.spot && !g.card && !/^(Sent|Delivered|Read)$/.test(g.ms.invite[0]) && g.state !== 'cancelled');
+/* pictures made with the present design; one made earlier is made again before it is sent */
+let made = {}; try { made = JSON.parse(mem.get('design2') || '{}'); } catch (e) {}
+const need = () => S.g.filter(g => g.code && !g.spot && !(g.card && (demo || made[g.gk])) && !/^(Sent|Delivered|Read)$/.test(g.ms.invite[0]) && g.state !== 'cancelled');
 /* the full invitation with the name and QR, stored so that WhatsApp can fetch it */
-async function card1(g, c = document.createElement('canvas')) { await INVITE.draw(c, g); await call('card', { no: g.no, jpg: c.toDataURL('image/jpeg', .85).split(',')[1] }, 60000); g.card = true; }
+async function card1(g, c = document.createElement('canvas')) { await INVITE.draw(c, g); await call('card', { no: g.no, jpg: c.toDataURL('image/jpeg', .85).split(',')[1] }, 60000); g.card = true; if (!demo) { made[g.gk] = 1; mem.set('design2', JSON.stringify(made)); } }
 async function cards() {
   const L = need(), c = document.createElement('canvas'); let i = 0; if (!L.length) return toast('எல்லோருக்கும் தயார்');
   try { for (const g of L) { S.run = 'Invitation தயாராகிறது: ' + i + ' / ' + L.length; if ($('prog')) $('prog').textContent = S.run; await card1(g, c); i++; } toast(i + ' invitation தயார்'); } finally { S.run = ''; await load(); if (S.tab === 'msg') msg(); }
@@ -318,7 +320,9 @@ function stopCam() { if (stream) stream.getTracks().forEach(t => t.stop()); stre
 async function tick() {
   const v = $('vid'); if (!stream || !v) return;
   if (!S.busy && v.videoWidth) {
-    const c = await nat(v) || (stream ? decode(v, v.videoWidth, v.videoHeight, turn++ % 3 ? 640 : 960) : ''), now = Date.now();
+    let c = await nat(v) || (stream ? decode(v, v.videoWidth, v.videoHeight, turn++ % 3 ? 640 : 960) : ''), now = Date.now();
+    // The venue's map QR is on the same picture: look above it before saying so.
+    if (c && isMap(c) && stream) for (const p of [.72, .55]) if (isMap(c)) c = decode(v, v.videoWidth, v.videoHeight * p, 960) || c;
     // The QR just handled may still be in front of the camera: wait until it has been away for 2 seconds.
     if (S.busy || !stream) { /* already handling one */ } else if (c && c === seen.code && now - seen.at < 2000) seen.at = now; else if (c) { seen = { code: c, at: now }; onCode(c); }
   }
@@ -326,7 +330,7 @@ async function tick() {
 }
 async function photo(e) {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return; const im = new Image(), u = URL.createObjectURL(f);
-  im.onload = async () => { const w = im.naturalWidth, h = im.naturalHeight; let c = await nat(im); for (const m of [900, 1600, 500]) if (!c || isMap(c)) c = decode(im, w, h, m, true) || c; if (!c || isMap(c)) c = decode(im, w, h / 2, 1100, true, h / 2) || c; URL.revokeObjectURL(u); c ? onCode(c) : toast('Photo-வில் QR தெரியவில்லை. அருகில் வைத்து மீண்டும் எடுக்கவும்.'); };
+  im.onload = async () => { const w = im.naturalWidth, h = im.naturalHeight; let c = await nat(im); for (const m of [900, 1600, 500]) if (!c || isMap(c)) c = decode(im, w, h, m, true) || c; for (const [y, p] of [[0, .72], [.3, .45], [.5, .5]]) if (!c || isMap(c)) c = decode(im, w, h * p, 1100, true, h * y) || c; URL.revokeObjectURL(u); c ? onCode(c) : toast('Photo-வில் QR தெரியவில்லை. அருகில் வைத்து மீண்டும் எடுக்கவும்.'); };
   im.onerror = () => toast('இந்த photo-வைத் திறக்க முடியவில்லை'); im.src = u;
 }
 function onCode(c) { if (S.busy) return; if (isMap(c)) { beep(false); paint('map', 'Location QR', 'இது hotel-க்கு வழி காட்டும் QR. கீழே Entry Pass-ல் உள்ள பெரிய QR-ஐ scan செய்யவும்.', '<button id="cl">அடுத்த scan</button>'); $('cl').onclick = hide; return; } look({ code: c }); }
