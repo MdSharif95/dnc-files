@@ -6,7 +6,7 @@ window.GUEST = (() => {
   const sid = new URLSearchParams(location.search).get('s') || window.SID || '';
   let g = '', form = false, fbOnly = false, D = null, skew = 0, tick, poll, side = 'all', q = '', run = 0;
   /* the Tamil pages greet in Tamil */
-  const ta = s => String(s || '').replace(/^Thiru \/ Thirumathi /, 'திரு / திருமதி ').replace(/^Thirumathi /, 'திருமதி ').replace(/^Thiru /, 'திரு ').replace(/^Selvi /, 'செல்வி ').replace(/^Selvan /, 'செல்வன் ');
+  const ta = s => String(s || '').replace(/^Thirumigu /, 'திருமிகு ').replace(/^Thirumathi /, 'திருமதி ').replace(/^Thiru /, 'திரு ').replace(/^Selvi /, 'செல்வி ').replace(/^Selvan /, 'செல்வன் ');
   const no = s => String(s).replace(/^([A-Z]+)(\d)/, '$1 $2'), now = () => Date.now() + skew, nap = ms => new Promise(r => setTimeout(r, ms));
   /* 150 phones may call together. A busy answer is tried again after a short, uneven wait. */
   async function call(action, d) {

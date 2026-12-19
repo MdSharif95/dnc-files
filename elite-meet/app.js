@@ -7,7 +7,7 @@ const S = { role: '', name: '', g: [], rms: [], due: {}, why: {}, set: {}, picks
 const time = ms => ms ? new Date(ms).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' }).toUpperCase() : '';
 const full = ms => ms ? new Date(ms).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' }) : '';
 const local = ms => new Date(ms + 19800000).toISOString().slice(0, 16), no = s => String(s).replace(/^([A-Z]+)(\d)/, '$1 $2'), id = g => no(g.no), nm = g => g.cand || g.name;
-const TT = ['Thiru / Thirumathi', 'Thiru', 'Thirumathi', 'Selvi', 'Selvan', 'Dr.', 'None'], topt = v => '<option value="">Default</option>' + TT.map(t => '<option' + (t === v ? ' selected' : '') + '>' + t + '</option>').join('');
+const TT = ['Thirumigu', 'Thiru', 'Thirumathi', 'Selvi', 'Selvan', 'Dr.', 'None'], topt = v => '<option value="">Default</option>' + TT.map(t => '<option' + (t === v ? ' selected' : '') + '>' + t + '</option>').join('');
 const uid = () => 'E' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), net = m => Object.assign(new Error(m), { net: true });
 async function call(action, d, ms) {
   const q = Object.assign({ action, key }, d); let r;
