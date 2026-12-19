@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#4a1760">
 <title>Royal Matchmaking – Elite Families Meet</title>
-<link rel="icon" href="img/dream-alliance.png"><link rel="stylesheet" href="app.css?v=12">
+<link rel="icon" href="img/dream-alliance.png"><link rel="stylesheet" href="app.css?v=13">
 </head>
 <body>
 <header><img src="img/dream-alliance.png" alt="Dream Alliance Matrimonial Services" id="logo"><div id="me"></div></header>
@@ -19,7 +19,7 @@
 /* Guest phones load only what they need. Staff pages load the scanner, invitation and print tools too. */
 (() => {
   const k = location.hash.slice(1), demo = window.FORCE_DEMO || new URLSearchParams(location.search).has('demo'), guest = !demo && (/^g\w{16,}/.test(k) || k === 'form');
-  ['config.js', 'guest.js'].concat(guest ? [] : ['lib/jsQR.js', 'lib/qrcode.js', 'invite.js', 'print.js'], demo ? ['demo.js'] : [], guest ? [] : ['app.js']).forEach(f => { const s = document.createElement('script'); s.src = f + '?v=12'; s.async = false; document.body.append(s); });
+  ['config.js', 'guest.js'].concat(guest ? [] : ['lib/jsQR.js', 'lib/qrcode.js', 'invite.js', 'print.js'], demo ? ['demo.js'] : [], guest ? [] : ['app.js']).forEach(f => { const s = document.createElement('script'); s.src = f + '?v=13'; s.async = false; document.body.append(s); });
   if (guest) addEventListener('load', () => GUEST.start(k));
   addEventListener('hashchange', () => { if (!demo) location.reload(); });
 })();
