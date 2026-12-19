@@ -2,14 +2,14 @@
 const $ = id => document.getElementById(id), P = new URLSearchParams(location.search);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const mem = { get(k) { try { return localStorage.getItem('em-' + k) || ''; } catch (e) { return ''; } }, set(k, v) { try { localStorage.setItem('em-' + k, v); } catch (e) {} } };
-const demo = window.DEMO || null, sid = P.get('s') || ''; let key = location.hash.slice(1);
-const S = { role: '', name: '', g: [], rms: [], due: {}, tab: '', filter: 'in', busy: false, fresh: false, last: null, pin: mem.get('pin'), open: null };
+const demo = window.DEMO || null, sid = P.get('s') || window.SID || ''; let key = location.hash.slice(1);
+const S = { role: '', name: '', g: [], rms: [], due: {}, why: {}, set: {}, picks: [], fb: [], links: [], tab: '', filter: 'in', lf: 'top', busy: false, fresh: false, last: null, open: null, run: '' };
 const time = ms => ms ? new Date(ms).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' }).toUpperCase() : '';
-const no = s => s.replace(/^([A-Z]+)(\d)/, '$1 $2');
-const uid = () => 'E' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-const net = m => Object.assign(new Error(m), { net: true });
+const full = ms => ms ? new Date(ms).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' }) : '';
+const local = ms => new Date(ms + 19800000).toISOString().slice(0, 16), no = s => String(s).replace(/^([A-Z]+)(\d)/, '$1 $2'), id = g => no(g.elite || g.no), nm = g => g.cand || g.name;
+const uid = () => 'E' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), net = m => Object.assign(new Error(m), { net: true });
 async function call(action, d, ms) {
-  const q = Object.assign({ action, key, pin: S.pin }, d); let r;
+  const q = Object.assign({ action, key }, d); let r;
   if (demo) r = await demo.api(q);
   else {
     if (!/^[\w-]{20,}$/.test(sid) || key.length < 30) throw Object.assign(new Error('உங்களுக்கு வந்த link-ஐ முழுமையாகத் திறக்கவும்.'), { gone: true });
@@ -17,33 +17,32 @@ async function call(action, d, ms) {
     try { r = await (await fetch('https://script.google.com/macros/s/' + sid + '/exec', { method: 'POST', body: JSON.stringify(q), signal: ac.signal })).json(); }
     catch (e) { throw net('Network பிரச்சனை. மீண்டும் முயற்சிக்கவும்.'); } finally { clearTimeout(t); }
   }
-  if (!r.ok) throw Object.assign(new Error(r.error || 'Error'), { gone: r.gone, pin: r.pin, busy: r.busy });
+  if (!r.ok) throw Object.assign(new Error(r.error || 'Error'), { gone: r.gone, busy: r.busy, off: r.off });
   return r;
 }
-let tt; function toast(m) { $('toast').textContent = m; $('toast').hidden = false; clearTimeout(tt); tt = setTimeout(() => $('toast').hidden = true, 3500); }
+let tt; function toast(m) { $('toast').textContent = m; $('toast').hidden = false; clearTimeout(tt); tt = setTimeout(() => $('toast').hidden = true, 3800); }
+async function copy(t) { try { await navigator.clipboard.writeText(t); toast('Copy ஆனது'); } catch (e) { toast('Copy ஆகவில்லை'); } }
+/* runs a button's work once, shows its error, and frees the button again */
+async function busy(b, fn) { if (b.disabled) return; b.disabled = true; try { await fn(); } catch (e) { toast(e.message); } if (b.isConnected) b.disabled = false; }
 
 /* ---------- start ---------- */
-const TABS = { super: [['console', 'Console'], ['dash', 'Report'], ['scan', 'Scan'], ['spot', 'On-spot']], head: [['dash', 'Report']], gate: [['scan', 'Scan'], ['spot', 'On-spot'], ['dash', 'வந்தவர்கள்']], rm: [['mine', 'Customers']] };
+const TABS = { super: [['msg', 'Messages'], ['guests', 'Guests'], ['files', 'Import / Export'], ['links', 'Links'], ['set', 'WhatsApp settings'], ['dash', 'Report'], ['like', 'Interested'], ['fbk', 'Feedback'], ['scan', 'Scan'], ['ids', 'ID list'], ['spot', 'On-spot']], head: [['dash', 'Report'], ['like', 'Interested'], ['fbk', 'Feedback']], gate: [['scan', 'Scan'], ['ids', 'ID list'], ['spot', 'On-spot'], ['dash', 'வந்தவர்கள்']] };
+const LIVE = ['dash', 'like', 'fbk', 'msg', 'ids'];
+const typing = () => { const a = document.activeElement; return a && /INPUT|TEXTAREA|SELECT/.test(a.tagName) && $('main').contains(a); };
 async function load(first) {
   try {
-    const r = await call('data'); S.role = r.role; S.name = r.name; S.g = r.guests; S.rms = r.rms || []; S.due = r.due || {}; S.fresh = true; queue.forEach(q => bump(q.no, q.n));
-    if (first || !S.tab) { S.tab = TABS[S.role][0][0]; frame(); } else if (['dash', 'mine', 'console'].includes(S.tab) && !S.open && !S.sending) draw();
-  } catch (e) {
-    if (e.pin) return askPin(e.message);
-    if (first || e.gone) { $('nav').hidden = true; $('main').innerHTML = '<div class="load"><h2>' + esc(e.message) + '</h2><br><button class="go" id="re">மீண்டும் முயற்சி</button></div>'; $('re').onclick = () => load(true); }
-  }
+    const r = await call('data'); Object.assign(S, { role: r.role, name: r.name, g: r.guests, rms: r.rms || [], due: r.due || {}, why: r.why || {}, set: r.set || {}, picks: r.picks || [], fb: r.fb || [], links: r.links || [], form: r.form, base: r.base, hook: r.hook, hasKey: r.hasKey, from: r.open, to: r.close, skew: r.now - Date.now(), fresh: true, at: Date.now() }); queue.forEach(q => bump(q.no, q.n));
+    if (first || !S.tab) { S.tab = TABS[S.role][0][0]; frame(); } else if (LIVE.includes(S.tab) && !S.open && !S.run && !typing()) draw();
+  } catch (e) { if (first || e.gone) { $('nav').hidden = true; $('main').innerHTML = '<div class="load"><h2>' + esc(e.message) + '</h2><br><button class="go" id="re">மீண்டும் முயற்சி</button></div>'; $('re').onclick = () => load(true); } }
 }
-function askPin(m) {
-  $('main').innerHTML = '<div class="step"><h1>Super Admin Console</h1><p>Sharif · Chennai MIS Team</p><label>Console PIN<input id="pin" type="password" inputmode="numeric" maxlength="6" autocomplete="off"></label><button class="go" id="ok">திற / Open</button><p class="pend" role="alert">' + esc(m) + '</p></div>';
-  $('ok').onclick = () => { S.pin = $('pin').value; mem.set('pin', S.pin); load(true); }; $('pin').onkeydown = e => { if (e.key === 'Enter') $('ok').click(); };
-}
-const WHO = { super: 'Super Admin · Chennai MIS Team', head: 'Admin', gate: 'Entry team', rm: 'Relationship Manager' };
+const WHO = { super: 'Super Admin · Chennai MIS Team', head: 'Admin', gate: 'Entry team' };
 function frame() {
-  $('me').innerHTML = '<b>' + esc(S.name) + '</b>' + WHO[S.role]; const T = TABS[S.role]; $('nav').hidden = T.length < 2;
-  $('nav').innerHTML = T.map(t => '<button role="tab" id="t-' + t[0] + '" data-t="' + t[0] + '" aria-selected="' + (S.tab === t[0]) + '">' + t[1] + '</button>').join(''); draw();
+  $('me').innerHTML = '<b>' + esc(S.name) + '</b>' + WHO[S.role]; const T = TABS[S.role]; $('nav').hidden = false;
+  $('nav').innerHTML = T.map(t => '<button role="tab" id="t-' + t[0] + '" data-t="' + t[0] + '" aria-selected="' + (S.tab === t[0]) + '">' + t[1] + '</button>').join(''); const a = $('t-' + S.tab); $('nav').scrollLeft = a.offsetLeft - 60; draw();
 }
-$('nav').onclick = e => { const t = e.target.dataset.t; if (!t) return; stopCam(); S.tab = t; S.open = null; frame(); scrollTo(0, 0); load(); };
-function draw() { ({ dash, scan, spot, mine, console: cons })[S.tab](); }
+function tab(t) { stopCam(); S.tab = t; S.open = null; $('main').innerHTML = ''; frame(); scrollTo(0, 0); }
+$('nav').onclick = e => { const t = e.target.dataset.t; if (t) { tab(t); load(); } };
+function draw() { $('main').classList.toggle('wide', ['msg', 'guests', 'files', 'links', 'set'].includes(S.tab)); ({ dash, scan, spot, ids, msg, guests, files, links, set, like, fbk })[S.tab](); }
 setInterval(() => { if (S.role && !S.busy && !demo && document.visibilityState === 'visible') load(); }, 20000);
 
 /* ---------- report ---------- */
@@ -52,98 +51,179 @@ function stats(G) {
   a.forEach(g => { const k = g.rm || 'RM இல்லை'; rm[k] = rm[k] || { all: 0, in: 0, p: 0 }; rm[k].all++; if (g.in) { rm[k].in++; rm[k].p += g.in; } });
   return { all: a, came: c.sort((x, y) => y.at - x.at), pend: a.filter(g => !g.in), persons: sum(c), elite: c.filter(g => !g.spot), eliteAll: a.filter(g => !g.spot), spot: c.filter(g => g.spot), rm: Object.entries(rm).sort((x, y) => y[1].in / y[1].all - x[1].in / x[1].all || y[1].all - x[1].all), groom: c.filter(g => g.side === 'Groom').length, bride: c.filter(g => g.side === 'Bride').length };
 }
-const row = (g, tag, x) => '<' + (tag || 'div') + ' class="g"' + (x || '') + '><b>' + esc(g.name) + '</b><span class="r ' + (g.in ? 'in' : 'pend') + '">' + (g.in ? g.in + ' பேர் வந்தார்கள்' : g.state === 'unpaid' ? 'Payment இல்லை' : 'Pending') + '</span><span class="mute">' + esc([no(g.no), g.elite, g.spot ? 'On-spot' : '', g.rm && 'RM ' + g.rm].filter(Boolean).join(' · ')) + '</span><span class="mute r">' + time(g.at) + '</span></' + (tag || 'div') + '>';
+const word = g => g.in ? g.in + ' பேர் வந்தார்கள்' : g.state === 'cancelled' ? 'Cancelled' : 'Pending';
+const row = (g, tag, x) => '<' + (tag || 'div') + ' class="g"' + (x || '') + '><b>' + esc(g.name) + '</b><span class="r ' + (g.in ? 'in' : 'pend') + '">' + word(g) + '</span><span class="mute">' + esc([id(g), g.elite ? no(g.no) : '', g.spot ? 'On-spot' : '', g.rm && 'RM ' + g.rm, g.paid ? '' : 'Fee not paid'].filter(Boolean).join(' · ')) + '</span><span class="mute r">' + time(g.at) + '</span></' + (tag || 'div') + '>';
 function dash() {
-  const s = stats(S.g), pc = s.eliteAll.length ? Math.round(100 * s.elite.length / s.eliteAll.length) : 0, slot = {};
+  const s = stats(S.g), pc = s.eliteAll.length ? Math.round(100 * s.elite.length / s.eliteAll.length) : 0, slot = {}, paid = s.spot.filter(g => g.paid).length;
   s.came.forEach(g => { const d = new Date(g.at + 19800000), k = d.getUTCHours() * 2 + (d.getUTCMinutes() >= 30 ? 1 : 0); slot[k] = (slot[k] || 0) + g.in; });
   const ks = Object.keys(slot).map(Number), hrs = []; if (ks.length) for (let k = Math.max(Math.min(...ks), Math.max(...ks) - 7); k <= Math.max(...ks); k++) hrs.push([k, slot[k] || 0]); const mx = Math.max(1, ...hrs.map(h => h[1]));
   const L = S.filter === 'in' ? s.came : s.pend, hm = k => ((k >> 1) % 12 || 12) + (k & 1 ? ':30' : ':00');
-  $('main').innerHTML = '<div class="hero"><h1>Royal Matchmaking</h1><p>Elite Families Meet · 20 Dec 2026</p><div class="n"><b id="inN">' + s.persons + '</b><span>பேர் உள்ளே<br>' + s.came.length + ' families</span></div><div class="bar"><i style="width:' + pc + '%"></i></div><p style="margin-top:8px">அழைத்த ' + s.eliteAll.length + ' Elite families-ல் ' + s.elite.length + ' வந்தார்கள் (' + pc + '%)</p></div>' +
+  $('main').innerHTML = '<div class="hero"><h1>Royal Matchmaking</h1><p>Elite Families Meet · 20 Dec 2026</p><div class="n"><b id="inN">' + s.persons + '</b><span>members உள்ளே<br>' + s.came.length + ' families</span></div><div class="bar"><i style="width:' + pc + '%"></i></div><p style="margin-top:8px">அழைத்த ' + s.eliteAll.length + ' Elite clients-ல் ' + s.elite.length + ' வந்தார்கள் (' + pc + '%)</p></div>' +
     '<div class="three"><p><b>' + s.elite.length + '</b>Elite families</p><p><b>' + s.spot.length + '</b>On-spot families</p><p><b>' + s.pend.length + '</b>இன்னும் வரவில்லை</p></div>' +
-    (s.groom + s.bride ? '<p>வந்த profiles: மணமகன் (Groom) <b>' + s.groom + '</b> · மணமகள் (Bride) <b>' + s.bride + '</b></p>' : '') +
+    (s.groom + s.bride || s.spot.length ? '<p>' + (s.groom + s.bride ? 'வந்த profiles: மணமகன் (Groom) <b>' + s.groom + '</b> · மணமகள் (Bride) <b>' + s.bride + '</b>' : '') + (s.spot.length ? '<br>On-spot fee: Paid <b>' + paid + '</b> · Not paid <b>' + (s.spot.length - paid) + '</b>' : '') + '</p>' : '') +
     (hrs.length ? '<section><h2>எப்போது வந்தார்கள்</h2><div class="hrs">' + hrs.map(h => '<div><b>' + (h[1] || '') + '</b><i style="height:' + 72 * h[1] / mx + '%"></i>' + hm(h[0]) + '</div>').join('') + '</div></section>' : '') +
     (S.role !== 'gate' ? '<section id="rmw"><h2>RM வாரியாக</h2>' + s.rm.map(([k, v]) => '<div class="rm"><b>' + esc(k) + '</b><span>' + v.in + '/' + v.all + ' families · ' + v.p + ' பேர்</span><div class="t"><i style="width:' + 100 * v.in / v.all + '%"></i></div></div>').join('') + '</section>' : '') +
-    '<section id="lst"><div class="seg"><button data-f="in" aria-pressed="' + (S.filter === 'in') + '">வந்தவர்கள் (' + s.came.length + ')</button><button data-f="out" aria-pressed="' + (S.filter !== 'in') + '">Pending (' + s.pend.length + ')</button></div>' + (L.map(g => row(g)).join('') || '<p class="load mute">யாரும் இல்லை</p>') + '</section>' +
-    (S.role !== 'gate' ? '<button id="copy">Report-ஐ copy செய் (WhatsApp)</button>' : '');
+    '<section id="lst"><div class="seg"><button data-f="in" aria-pressed="' + (S.filter === 'in') + '">வந்தவர்கள் (' + s.came.length + ')</button><button data-f="out" aria-pressed="' + (S.filter !== 'in') + '">Pending (' + s.pend.length + ')</button></div>' + (L.map(g => row(g)).join('') || '<p class="load mute">யாரும் இல்லை</p>') + '</section>';
   document.querySelector('#lst .seg').onclick = e => { if (e.target.dataset.f) { S.filter = e.target.dataset.f; dash(); } };
-  if ($('copy')) $('copy').onclick = async () => {
-    const t = '*Royal Matchmaking - Elite Families Meet*\nReport: ' + time(Date.now()) + '\n\nPersons inside: ' + s.persons + '\nElite families: ' + s.elite.length + ' of ' + s.eliteAll.length + '\nOn-spot families: ' + s.spot.length + '\nPending: ' + s.pend.length + '\n\n*RM wise*\n' + s.rm.map(([k, v]) => k + ': ' + v.in + '/' + v.all).join('\n');
-    try { await navigator.clipboard.writeText(t); toast('Copy ஆனது. WhatsApp-ல் paste செய்யவும்.'); } catch (e) { toast('Copy ஆகவில்லை'); }
-  };
 }
 
-/* ---------- RM ---------- */
-function mine() {
-  if (S.open) return card(S.open);
-  const c = S.g.filter(g => g.in).length;
-  $('main').innerHTML = '<div class="hero"><h1>உங்கள் customers</h1><div class="n"><b>' + c + '</b><span>/ ' + S.g.length + ' families<br>வந்துவிட்டார்கள்</span></div></div><label>Customer பெயர் அல்லது mobile எண்<input id="q" type="search" autocomplete="off" placeholder="98xxxxxxxx"></label><div id="l"></div>';
-  const go = () => { const q = $('q').value.trim().toLowerCase(), d = q.replace(/\D/g, '').slice(-10); $('l').innerHTML = S.g.filter(g => !q || (g.name + ' ' + g.no + ' ' + g.elite).toLowerCase().includes(q) || (d.length > 2 && g.mobile.replace(/\D/g, '').includes(d))).map(g => '<button class="g" data-k="' + esc(g.no) + '"><b>' + esc(g.name) + '</b><span class="r ' + (g.in ? 'in' : 'mute') + '">' + (g.in ? g.in + ' பேர் வந்தார்கள்' : g.state === 'unpaid' ? 'Payment இல்லை' : g.inv === 'Sent' ? 'Invite அனுப்பியது' : 'Invite அனுப்பவில்லை') + '</span><span class="mute">' + esc([no(g.no), g.elite, g.mobile].filter(Boolean).join(' · ')) + '</span><span class="mute r">' + time(g.at) + '</span></button>').join('') || '<p class="load">உங்கள் list-ல் இல்லை</p>'; };
-  $('q').oninput = go; go(); $('l').onclick = e => { const b = e.target.closest('button'); if (!b) return; const g = S.g.find(x => x.no === b.dataset.k); if (!g.code) return toast('Payment பதிவான பிறகு invite அனுப்பலாம்.'); S.open = g; card(g); scrollTo(0, 0); };
+/* ---------- interested profiles ---------- */
+function liked() {
+  const G = new Map(S.g.map(g => [g.no, g])), to = new Map(), from = new Map(), seen = new Set(), mutual = [], has = new Set(S.picks.map(p => p.f + '>' + p.t));
+  S.picks.forEach(p => { const a = G.get(p.f), b = G.get(p.t); if (!a || !b) return; if (!to.has(b.no)) to.set(b.no, { g: b, by: [] }); to.get(b.no).by.push({ g: a, p }); if (!from.has(a.no)) from.set(a.no, { g: a, to: [] }); from.get(a.no).to.push({ g: b, p }); if (has.has(p.t + '>' + p.f) && !seen.has(p.t + '>' + p.f)) { seen.add(p.f + '>' + p.t); mutual.push([a, b]); } });
+  return { to: [...to.values()].sort((x, y) => y.by.length - x.by.length), from: [...from.values()].sort((x, y) => y.to.length - x.to.length), mutual };
 }
-async function card(g) {
-  $('main').innerHTML = '<button id="bk">← திரும்பு</button><canvas id="pass"></canvas><button class="go" id="sh">என் WhatsApp-ல் share செய்</button><button class="gold" id="sd">Customer-க்கு நேராக அனுப்பு</button><p class="mute" style="text-align:center">' + esc(g.name + ' · ' + g.mobile) + '</p>';
-  $('bk').onclick = () => { S.open = null; draw(); };
+const about = g => esc([id(g), g.side, g.age && g.age + ' வயது', g.edu, g.job, g.city, g.rm && 'RM ' + g.rm].filter(Boolean).join(' · ')), how = p => p.s === 'Link' ? '' : ' <span class="st">' + (p.s === 'Paper form' ? 'Print form' : 'Form QR') + '</span>';
+function like() {
+  const K = liked(), n = S.now = Date.now() + (S.skew || 0), ph = S.from && n < S.from ? 'Link திறக்கும் நேரம்: ' + full(S.from) : S.to && n >= S.to ? 'தேர்வு முடிந்தது' : 'தேர்வு இப்போது நடக்கிறது';
+  const B = S.lf === 'top' ? K.to.map(x => '<div class="big3"><b>' + x.by.length + '</b><strong>' + esc(nm(x.g)) + '</strong><div class="mute">' + about(x.g) + '</div><details style="grid-column:2"><summary>தேர்வு செய்தவர்கள் (' + x.by.length + ')</summary>' + x.by.map(y => '<p class="who"><b>' + esc(nm(y.g)) + '</b>' + how(y.p) + '<br><span class="mute">' + about(y.g) + ' · ' + time(y.p.at) + '</span></p>').join('') + '</details></div>')
+    : S.lf === 'who' ? K.from.map(x => '<div class="big3"><b>' + x.to.length + '</b><strong>' + esc(nm(x.g)) + '</strong><div class="mute">' + about(x.g) + '</div><div style="grid-column:2">' + x.to.map(y => '<p class="who">→ <b>' + esc(id(y.g) + ' ' + nm(y.g)) + '</b>' + how(y.p) + (S.role === 'super' ? ' <button data-x="' + esc(x.g.no + '>' + y.g.no) + '" style="width:auto;min-height:44px;padding:2px 12px;font-size:14px">நீக்கு</button>' : '') + '</p>').join('') + '</div></div>')
+    : K.mutual.map(([a, b]) => '<div class="lk"><strong>' + esc(nm(a)) + ' ♥ ' + esc(nm(b)) + '</strong><span class="mute">' + about(a) + '</span><span class="mute">' + about(b) + '</span></div>');
+  $('main').innerHTML = '<div class="hero"><h1>Interested profiles</h1><p>' + ph + '</p><div class="n"><b>' + S.picks.length + '</b><span>தேர்வுகள்<br>' + K.from.length + ' families தேர்வு செய்தார்கள்</span></div></div><div class="three"><p><b>' + K.to.length + '</b>தேர்வான profiles</p><p><b>' + K.mutual.length + '</b>இருவருக்கும் interest</p><p><b>' + (K.to[0] ? K.to[0].by.length : 0) + '</b>அதிகபட்சம் ஒருவருக்கு</p></div>' +
+    (S.role === 'super' ? '<div class="step"><h2>Print form-ல் tick செய்ததைப் பதிவு செய்</h2><label>Guest ID<input id="pa" autocomplete="off" placeholder="RD 101"></label><label>Tick செய்த IDs <small>இடைவெளி அல்லது comma விட்டு</small><input id="pb" autocomplete="off" placeholder="RD105, RD112, 118"></label><button class="go" id="pg">பதிவு செய்</button></div>' : '') +
+    '<div class="seg" id="ls">' + [['top', 'அதிகம் தேர்வானவை'], ['who', 'யார் யாரை'], ['both', 'இருவரும்']].map(x => '<button data-l="' + x[0] + '" aria-pressed="' + (S.lf === x[0]) + '">' + x[1] + '</button>').join('') + '</div><div id="lb">' + (B.join('') || '<p class="load mute">இன்னும் இல்லை</p>') + '</div>';
+  $('ls').onclick = e => { if (e.target.dataset.l) { S.lf = e.target.dataset.l; like(); } };
+  $('lb').onclick = e => { const x = e.target.dataset.x; if (x) sure('இந்தத் தேர்வை நீக்கவா?', x.split('>').map(no).join(' → '), 'ஆம், நீக்கு', async () => { const [f, t] = x.split('>'); try { await call('unpick', { f, t }); await load(); } catch (er) { toast(er.message); } }); };
+  if ($('pg')) $('pg').onclick = e => busy(e.target, async () => { const to = $('pb').value.split(/[,;\n]+|\s+(?=[A-Za-z]*\d)/).map(x => x.trim()).filter(x => /\d/.test(x)); if (!$('pa').value.trim() || !to.length) return toast('Guest ID-யும் tick செய்த IDs-ம் போடவும்'); const r = await call('paper', { no: $('pa').value, to }); toast(r.name + ': ' + r.n + ' பதிவானது' + (r.bad.length ? '. கிடைக்காத IDs: ' + r.bad.join(', ') : '')); $('pa').value = ''; $('pb').value = r.bad.join(', '); $('pa').blur(); $('pb').blur(); if (!r.bad.length) await load(); });
+}
+
+/* ---------- feedback ---------- */
+function fbk() {
+  const a = S.fb.filter(f => f.rating), av = a.length ? a.reduce((x, f) => x + f.rating, 0) / a.length : 0, W = ['', 'சரியில்லை', 'பரவாயில்லை', 'நன்று', 'மிக நன்று', 'அருமை'], box = (t, k) => { const L = S.fb.filter(f => f[k]); return '<section><h2>' + t + ' (' + L.length + ')</h2>' + (L.map(f => '<div class="q">' + esc(f[k]) + '<br><span class="mute">' + esc(f.name + ' · ' + no(f.no)) + '</span></div>').join('') || '<p class="mute">இன்னும் இல்லை</p>') + '</section>'; };
+  $('main').innerHTML = '<div class="hero"><h1>Feedback</h1><p>' + S.fb.length + ' families பதில் கொடுத்தார்கள்</p><div class="n"><b>' + (av ? av.toFixed(1) : '–') + '</b><span>5-க்கு<br>சராசரி மதிப்பெண்</span></div></div><section>' + [5, 4, 3, 2, 1].map(n => { const c = a.filter(f => f.rating === n).length; return '<div class="rm"><b>' + '★'.repeat(n) + ' ' + W[n] + '</b><span>' + c + '</span><div class="t"><i style="width:' + (a.length ? 100 * c / a.length : 0) + '%"></i></div></div>'; }).join('') + '</section>' + box('என்ன குறை', 'bad') + box('அடுத்த meeting-க்கு யோசனை', 'next') + box('பிடித்தது', 'good');
+}
+
+/* ---------- messages: send, status, schedule ---------- */
+const KIND = { invite: ['1. Invitation', 'Event-க்கு முன். QR-ம் profiles link-ம் சேர்ந்து போகும்'], welcome: ['2. Welcome + profiles link', 'உள்ளே வந்த உடனே போகும்'], thanks: ['3. நன்றி + feedback form', 'Meeting முடிந்ததும், வந்தவர்களுக்கு மட்டும்'] };
+const at = k => ({ invite: 'Invite At', welcome: 'Welcome At', thanks: 'Thanks At' })[k];
+function msg() {
+  const now = Date.now() + (S.skew || 0), ph = S.from && now < S.from ? 'Link இன்னும் திறக்கவில்லை' : S.to && now >= S.to ? 'Link மூடப்பட்டது, feedback form காட்டும்' : 'Profiles link திறந்துள்ளது';
+  const card = k => {
+    const n = { Sent: 0, Delivered: 0, Read: 0, bad: 0, go: 0 }, bad = []; S.g.forEach(g => { const m = g.ms[k], s = m[0]; if (n[s] !== undefined) n[s]++; else if (s === 'Sending') n.go++; else if (s) { n.bad++; bad.push(g); } });
+    const all = n.Sent + n.Delivered + n.Read, t = S.set[at(k)] || '', left = S.due[k] || 0;
+    return '<div class="step"><div><h2>' + KIND[k][0] + '</h2><p class="mute">' + KIND[k][1] + '</p></div><div class="nums5"><p><b>' + left + '</b>மீதி</p><p><b>' + all + '</b>அனுப்பியது</p><p><b>' + (n.Delivered + n.Read) + '</b>சேர்ந்தது</p><p><b>' + n.Read + '</b>படித்தது</p><p class="' + (n.bad ? 'bad' : '') + '"><b>' + n.bad + '</b>Failed</p></div>' + (S.why[k] ? '<p class="pend">' + esc(S.why[k]) + '</p>' : '') +
+      (k === 'invite' ? '<button data-a="cards">பெயருடன் invitation படம் தயார் செய் (' + need().length + ')</button>' : '') + '<button class="go" data-a="send" data-k="' + k + '"' + (left && !S.why[k] ? '' : ' disabled') + '>இப்போது அனுப்பு (' + left + ')</button>' +
+      (k === 'welcome' ? '<label class="ck"><input type="checkbox" data-a="auto"' + (/^yes$/i.test(S.set['Welcome Auto']) ? ' checked' : '') + '><span>Entry போட்ட உடனே தானாக அனுப்பு</span></label>' : '') + '<label>' + (k === 'welcome' ? 'இந்த நேரத்துக்கு முன் அனுப்ப வேண்டாம் <small>காலி என்றால் entry போட்ட உடனே</small>' : 'Schedule: இந்த நேரத்தில் தானாக அனுப்பு <small>காலி என்றால் button மூலம் மட்டும்</small>') + '<input type="datetime-local" id="at-' + k + '" value="' + esc(t) + '"></label><button data-a="time" data-k="' + k + '">நேரத்தை save செய்</button>' +
+      (bad.length ? '<details><summary>Failed பட்டியல் (' + bad.length + ')</summary>' + bad.map(g => '<p class="who"><b>' + esc(g.name) + '</b> ' + esc(no(g.no)) + '<br><span class="mute">' + esc(g.ms[k][0] + (g.ms[k][2] ? ': ' + g.ms[k][2] : '')) + '</span></p>').join('') + '<button data-a="retry" data-k="' + k + '">Failed-ஐ மீண்டும் அனுப்பத் தயார் செய்</button></details>' : '') + '</div>';
+  };
+  $('main').innerHTML = '<div class="hero"><h1>Super Admin Console</h1><p>Sharif · Chennai MIS Team</p></div><div class="btns"><button class="gold" id="sr">Status பார்</button></div><p id="prog" role="status">' + (S.run || 'கடைசியாகப் பார்த்தது ' + time(S.at)) + '</p><div class="cols">' + card('invite') + card('welcome') + '<div class="step"><div><h2>Interested profiles link</h2><p class="mute">' + ph + '</p></div><label>Meeting தொடக்கம் <small>இந்த நேரத்தில் link திறக்கும், அதுவரை timer ஓடும்</small><input type="datetime-local" id="w1" value="' + esc(S.set['Meeting Start']) + '"></label><label>Meeting முடிவு <small>இதன் பிறகு feedback form காட்டும்</small><input type="datetime-local" id="w2" value="' + esc(S.set['Meeting End']) + '"></label><button data-a="win">நேரத்தை save செய்</button><div class="btns"><button class="go" data-a="open">இப்போதே திற</button><button data-a="shut">இப்போதே மூடு</button></div></div>' + card('thanks') + '</div>';
+  $('sr').onclick = e => busy(e.target, async () => { $('prog').textContent = 'Status எடுக்கிறது…'; await load(); msg(); toast('Status update ஆனது'); });
+  $('main').onclick = null; $('main').querySelectorAll('[data-a]').forEach(b => { const a = b.dataset.a, k = b.dataset.k; b[b.type === 'checkbox' ? 'onchange' : 'onclick'] = () => ({ send: () => sure((S.due[k] || 0) + ' families-க்கு அனுப்பவா?', KIND[k][0], 'ஆம், அனுப்பு', () => send(k)), cards: () => busy(b, cards), auto: () => put({ 'Welcome Auto': b.checked ? 'Yes' : 'No' }), retry: () => busy(b, async () => { const r = await call('retry', { kind: k }); toast(r.n + ' பேர் மீண்டும் "மீதி"-க்கு வந்தார்கள்'); await load(); msg(); }),
+    time: () => { const v = $('at-' + k).value, go = () => put({ [at(k)]: v }); if (v && k !== 'welcome' && new Date(v + ':00+05:30') <= now) sure('இந்த நேரம் முடிந்துவிட்டது', 'Save செய்தால் 5 நிமிடத்துக்குள் ' + (S.due[k] || 0) + ' பேருக்குப் போகும்', 'ஆம்', go); else go(); },
+    win: () => { if ($('w1').value && $('w2').value && $('w1').value >= $('w2').value) return toast('முடிவு நேரம் தொடக்கத்துக்குப் பிறகு இருக்க வேண்டும்'); put({ 'Meeting Start': $('w1').value, 'Meeting End': $('w2').value }); },
+    open: () => sure('Profiles link-ஐ இப்போதே திறக்கவா?', 'உள்ளே வந்த எல்லா guests-க்கும் profiles தெரியும்', 'ஆம், திற', () => { const o = { 'Meeting Start': local(now - 60000) }; if (!S.to || S.to <= now) o['Meeting End'] = local(now + 6 * 3600000); put(o); }), shut: () => sure('Link-ஐ இப்போதே மூடவா?', 'இனி guests தேர்வு செய்ய முடியாது. Feedback form காட்டும்', 'ஆம், மூடு', () => put(Object.assign({ 'Meeting End': local(now - 60000) }, S.from >= now - 60000 ? { 'Meeting Start': local(now - 120000) } : {}))) })[a](); });
+}
+async function put(o) { try { await call('save', { set: o }); toast('Save ஆனது'); await load(); if (['msg', 'set'].includes(S.tab)) draw(); } catch (e) { toast(e.message); } }
+const need = () => S.g.filter(g => g.code && !g.spot && !g.card && !/^(Sent|Delivered|Read)$/.test(g.ms.invite[0]) && g.state !== 'cancelled');
+async function cards() {
+  const L = need(), c = document.createElement('canvas'); let i = 0; if (!L.length) return toast('எல்லோருக்கும் தயார்');
+  try { for (const g of L) { S.run = 'Invitation தயாராகிறது: ' + i + ' / ' + L.length; if ($('prog')) $('prog').textContent = S.run; await INVITE.draw(c, g); await call('card', { no: g.no, jpg: c.toDataURL('image/jpeg', .85).split(',')[1] }, 60000); g.card = true; i++; } toast(i + ' invitation தயார்'); } finally { S.run = ''; await load(); if (S.tab === 'msg') msg(); }
+}
+async function send(k) {
+  let sent = 0, bad = 0, why = ''; const all = S.due[k];
+  try {
+    for (;;) { S.run = 'அனுப்புகிறது: ' + sent + ' / ' + all + (bad ? ', failed ' + bad : '') + '. இந்தப் பக்கத்தை மூட வேண்டாம்.'; if ($('prog')) $('prog').textContent = S.run; const r = await call('batch', { kind: k }, 90000); sent += r.sent; bad += r.failed; why = r.error || why; if (!r.left || r.failed > 2) break; if (r.busy || !(r.sent + r.failed)) await new Promise(x => setTimeout(x, 5000)); }
+  } catch (e) { why = e.message; }
+  S.run = ''; await load(); if (S.tab === 'msg') { msg(); $('prog').textContent = sent + ' அனுப்பியது' + (bad ? ', ' + bad + ' failed' : '') + (why ? '. Error: ' + why : ''); }
+}
+function sure(t, s, y, yes) { paint('wait', t, s, '<button id="y">' + y + '</button><button class="gh" id="cl">வேண்டாம்</button>'); $('y').onclick = () => { hide(); yes(); }; $('cl').onclick = hide; }
+
+/* ---------- guests (console) ---------- */
+const glink = g => S.base ? S.base + g.gk : '', wa = g => 'https://wa.me/' + (g.mobile.length === 10 ? '91' + g.mobile : g.mobile.replace(/\D/g, '')) + '?text=' + encodeURIComponent('Dear ' + g.name + ', your entry for Royal Matchmaking - Elite Families Meet is confirmed.\n\nEntry Number: ' + g.no + '\nSunday, 20 December 2026, 9:30 AM\nThe Residency Towers, Ballroom 1, T.Nagar, Chennai\n\nYour interested profiles link (opens when the meeting starts):\n' + glink(g) + '\n\nTeam Dream Alliance');
+function guests() {
+  if (S.open) return guest(S.g.find(g => g.no === S.open) || S.g[0]); const miss = S.g.filter(g => !g.spot && (!g.side || !g.age || !g.job)).length;
+  $('main').innerHTML = '<h1>Guests (' + S.g.length + ')</h1>' + (miss ? '<p class="off">' + miss + ' பேருக்கு Groom/Bride, வயது அல்லது வேலை இல்லை. Profiles பக்கத்தில் அவை தெரியாது. Import / Export-ல் Excel மூலம் நிரப்பலாம்.</p>' : '') + '<label>பெயர், ID அல்லது mobile<input id="q" type="search" autocomplete="off"></label><div id="l"></div>';
+  const go = () => { const q = $('q').value.trim().toLowerCase().replace(/\s/g, ''); $('l').innerHTML = S.g.filter(g => !q || (g.name + g.no + g.elite + g.cand + g.mobile).toLowerCase().replace(/\s/g, '').includes(q)).map(g => '<button class="g" data-k="' + esc(g.no) + '"><b>' + esc(g.name) + '</b><span class="r">' + (g.ms.invite[0] ? '<span class="st ' + esc(g.ms.invite[0].split(' ')[0]) + '">' + esc(g.ms.invite[0]) + '</span>' : '<span class="mute">Invite மீதி</span>') + '</span><span class="mute">' + esc([id(g), g.elite ? no(g.no) : '', g.mobile, g.side].filter(Boolean).join(' · ')) + '</span><span class="mute r">' + (g.in ? g.in + ' பேர் ' + time(g.at) : '') + '</span></button>').join('') || '<p class="load">இல்லை</p>'; };
+  $('q').oninput = go; go(); $('l').onclick = e => { const b = e.target.closest('button'); if (b) { S.open = b.dataset.k; guests(); scrollTo(0, 0); } };
+}
+async function guest(g) {
+  const F = [['Name', 'பெயர்', g.name], ['Elite ID', 'Elite ID', g.elite], ['Mobile', 'WhatsApp எண்', g.mobile], ['Candidate Name', 'மணமகன் / மணமகள் பெயர்', g.cand], ['Age', 'வயது', g.age], ['Education', 'படிப்பு', g.edu], ['Occupation', 'வேலை', g.job], ['City', 'ஊர்', g.city]];
+  $('main').innerHTML = '<button id="bk">← எல்லா guests</button><div class="cols"><div style="display:grid;gap:10px"><canvas id="pass"></canvas><button class="go" id="sh">Invitation படத்தை share செய்</button><a class="btn wa" target="_blank" rel="noopener" href="' + esc(wa(g)) + '">WhatsApp-ல் link அனுப்பு</a><button id="cpy">Link copy செய்</button></div><div style="display:grid;gap:16px;align-content:start"><div class="step"><h2>API மூலம் அனுப்பு</h2>' + Object.keys(KIND).map(k => '<div class="g" style="border:0;padding:4px 0"><b>' + KIND[k][0].slice(3) + '</b><button data-s="' + k + '" style="width:auto">அனுப்பு</button><span class="mute">' + esc(g.ms[k][0] ? g.ms[k][0] + ' ' + full(g.ms[k][1]) + ' ' + g.ms[k][2] : 'அனுப்பவில்லை') + '</span></div>').join('') + '</div><form class="step" id="ed"><h2>விவரங்கள்</h2>' + F.map((f, i) => '<label>' + f[1] + '<input id="e' + i + '" value="' + esc(f[2]) + '" autocomplete="off"></label>').join('') + '<label>Groom / Bride<select id="es"><option value=""></option><option' + (g.side === 'Groom' ? ' selected' : '') + '>Groom</option><option' + (g.side === 'Bride' ? ' selected' : '') + '>Bride</option></select></label><label class="ck"><input type="checkbox" id="ew"' + (g.show ? ' checked' : '') + '><span>Profile-ஐ மற்ற families-க்குக் காட்டு</span></label><label class="ck"><input type="checkbox" id="ep"' + (g.paid ? ' checked' : '') + '><span>Fee paid</span></label><button class="go">Save</button></form></div></div>';
+  $('bk').onclick = () => { S.open = null; guests(); }; $('cpy').onclick = () => glink(g) ? copy(glink(g)) : toast('Web App URL முதலில் தேவை');
+  $('main').querySelectorAll('[data-s]').forEach(b => b.onclick = () => sure('மீண்டும் உறுதி', g.name + '-க்கு ' + KIND[b.dataset.s][0].slice(3) + ' அனுப்பவா?', 'ஆம், அனுப்பு', () => busy(b, async () => { await call('sendOne', { no: g.no, kind: b.dataset.s }); toast('அனுப்பப்பட்டது'); await load(); if (S.open === g.no) guests(); })));
+  $('ed').onsubmit = e => { e.preventDefault(); busy(e.submitter || e.target.lastChild, async () => { const f = { 'Groom/Bride': $('es').value, 'Show Profile': $('ew').checked ? 'Yes' : 'No', Paid: $('ep').checked ? 'Yes' : 'No' }; F.forEach((x, i) => { f[x[0]] = $('e' + i).value; }); await call('edit', { no: g.no, f }); toast('Save ஆனது'); await load(); }); };
   try { await INVITE.draw($('pass'), g); } catch (e) { return toast('Invitation படம் திறக்கவில்லை'); }
   $('sh').onclick = () => $('pass').toBlob(async b => {
-    const f = new File([b], g.no + ' Elite Meet invitation.jpg', { type: 'image/jpeg' });
-    try { if (navigator.canShare && navigator.canShare({ files: [f] })) return await navigator.share({ files: [f], text: 'Dear ' + g.name + ', your invitation and entry QR for Royal Matchmaking - Elite Families Meet.' }); } catch (e) { if (e.name === 'AbortError') return; }
-    const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = f.name; a.click(); toast('படம் download ஆனது. WhatsApp-ல் இணைத்து அனுப்பவும்.');
+    const f = new File([b], g.no + ' Elite Meet invitation.jpg', { type: 'image/jpeg' }); try { if (navigator.canShare && navigator.canShare({ files: [f] })) return await navigator.share({ files: [f] }); } catch (e) { if (e.name === 'AbortError') return; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = f.name; a.click(); toast('படம் download ஆனது');
   }, 'image/jpeg', .92);
-  $('sd').onclick = async () => { $('sd').disabled = true; try { await call('rmSend', { no: g.no }); g.inv = 'Sent'; toast(g.name + '-க்கு invitation அனுப்பப்பட்டது.'); } catch (e) { toast(e.message); $('sd').disabled = false; } };
 }
 
-/* ---------- console ---------- */
-function cons() {
-  const s = stats(S.g), d = S.due, noCard = S.g.filter(g => g.code && !g.spot && !g.card && g.inv !== 'Sent').length;
-  $('main').innerHTML = '<div class="hero"><h1>Elite Meet Console</h1><p>Sharif · Chennai MIS Team</p><div class="n"><b>' + s.persons + '</b><span>பேர் உள்ளே<br>' + s.pend.length + ' families pending</span></div></div>' +
-    '<div class="step"><h2>Event-க்கு முன்: Invitation</h2><p>' + s.eliteAll.length + ' guests · ' + s.eliteAll.filter(g => g.inv === 'Sent').length + ' அனுப்பியது · ' + (d.invite || 0) + ' அனுப்ப வேண்டும்</p><button id="mk"' + (noCard ? '' : ' disabled') + '>1. பெயருடன் invitation தயார் செய் (' + noCard + ')</button><button class="go" id="iv"' + (d.invite ? '' : ' disabled') + '>2. எல்லோருக்கும் WhatsApp அனுப்பு (' + (d.invite || 0) + ')</button><p id="prog" role="status"></p></div>' +
-    '<div class="step"><h2>Event முடிந்ததும்: நன்றி</h2><p>வந்தவர்களுக்கு மட்டும் போகும்: ' + (d.thanks || 0) + ' families</p><button class="gold" id="th"' + (d.thanks ? '' : ' disabled') + '>Thank-you message அனுப்பு</button></div>' +
-    '<div class="step"><h2>Payment இல்லாதவர்கள்</h2>' + (S.g.filter(g => g.state === 'unpaid').map(g => '<div class="g"><b>' + esc(g.name) + '</b><button data-p="' + esc(g.no) + '" style="width:auto">Paid</button><span class="mute">' + esc(no(g.no)) + '</span></div>').join('') || '<p class="mute">யாரும் இல்லை</p>') + '</div>';
-  $('mk').onclick = async () => {
-    S.sending = true; $('mk').disabled = true; const L = S.g.filter(g => g.code && !g.spot && !g.card && g.inv !== 'Sent'), cv = document.createElement('canvas'); let i = 0;
-    try { for (const g of L) { await INVITE.draw(cv, g); await call('card', { no: g.no, jpg: cv.toDataURL('image/jpeg', .85).split(',')[1] }, 60000); g.card = true; $('prog').textContent = ++i + ' / ' + L.length + ' invitation தயார்'; } } catch (e) { toast(e.message); }
-    S.sending = false; load();
+/* ---------- import / export ---------- */
+function files() {
+  const job = (t, d, i, c) => '<button id="' + i + '" class="' + (c || '') + '">' + t + '</button>' + (d ? '<p class="mute">' + d + '</p>' : '');
+  $('main').innerHTML = '<h1>Import / Export</h1><div class="cols"><div class="step"><h2>Guest list import</h2>' + job('1. Sample Excel download', 'எந்த columns தேவை என்பது அதிலேயே உள்ளது', 'x1', 'gold') + '<label class="file" style="color:#fff;background:var(--grad)">2. நிரப்பிய Excel-ஐ upload செய்<input id="xf" type="file" accept=".xlsx,.csv" aria-label="Upload Excel"></label><details><summary>அல்லது Excel-லிருந்து copy செய்து paste</summary><textarea id="xp" rows="5" aria-label="Paste from Excel"></textarea><br><button id="xg" style="margin-top:8px">Import செய்</button></details><p class="mute">அதே ID மீண்டும் வந்தால் இரண்டாவது முறை சேராது. காலியாக இருந்த விவரங்கள் மட்டும் நிரம்பும்.</p><div id="xr" role="status"></div></div><div style="display:grid;gap:16px;align-content:start"><div class="step"><h2>Export: Excel</h2>' + job('முழு report Excel', 'Guests, entry, interested, mutual, feedback எல்லாம் தனித்தனி sheet-ல்', 'x2', 'go') + '</div><div class="step"><h2>Print / PDF</h2>' + job('Entry register', '', 'p1') + job('Interested profiles report', '', 'p2') + job('Feedback report', '', 'p3') + job('Hall-க்கான print form (tick + QR)', 'Print window-ல் Printer அல்லது "Save as PDF" தேர்வு செய்யவும்', 'p4', 'gold') + '</div></div></div>';
+  const on = (i, f) => { $(i).onclick = e => busy(e.target, async () => { if (window.NO_FILES) return toast('இந்த demo-வில் file download, print இல்லை. உண்மையான பக்கத்தில் வேலை செய்யும்.'); if (i !== 'x1') await load(); await f(liked(), stats(S.g)); }); };
+  on('x1', () => OUT.sample()); on('x2', (K, s) => OUT.all(S, s, K)); on('p1', (K, s) => OUT.register(S, s)); on('p2', K => OUT.likes(S, K)); on('p3', () => OUT.fb(S)); on('p4', () => OUT.form(S, S.form));
+  const imp = async rows => {
+    if (!rows.length) return toast('Data இல்லை'); $('xr').innerHTML = 'Import ஆகிறது…';
+    try { const r = await call('imp', { rows }, 90000); $('xr').innerHTML = '<p class="in">' + r.added + ' புதிய guests சேர்ந்தார்கள்</p><p>ஏற்கெனவே இருந்தவர்கள் ' + r.same + ', அதில் விவரம் நிரம்பியது ' + r.filled + '</p><p class="mute">கண்டுபிடித்த columns: ' + esc(r.found.join(', ')) + '</p>' + (r.bad.length ? '<p class="pend">Mobile எண் தவறு (' + r.bad.length + '): ' + esc(r.bad.slice(0, 20).join(', ')) + '</p>' : '') + (r.dup.length ? '<p class="pend">ஒரே mobile இரண்டு பேருக்கு: ' + esc(r.dup.slice(0, 20).join(', ')) + '</p>' : ''); load(); } catch (e) { $('xr').innerHTML = '<p class="pend">' + esc(e.message) + '</p>'; }
   };
-  const send = (kind, word, n) => sure(n + ' families-க்கு ' + word + ' அனுப்பவா?', async () => {
-    S.sending = true; let sent = 0, bad = 0; $('iv').disabled = $('th').disabled = true;
-    try { for (;;) { const r = await call('batch', { kind }, 90000); sent += r.sent; bad += r.failed; toast(sent + ' அனுப்பியது' + (r.left ? ', ' + r.left + ' மீதி' : '')); if (!r.left || r.busy || !(r.sent + r.failed) || r.failed > 2) { if (r.error) toast('Error: ' + r.error); break; } } } catch (e) { toast(e.message); }
-    S.sending = false; load();
-  });
-  $('iv').onclick = () => send('invite', 'invitation', d.invite); $('th').onclick = () => send('thanks', 'thank-you message', d.thanks);
-  $('main').querySelectorAll('[data-p]').forEach(b => b.onclick = async () => { b.disabled = true; try { await call('paid', { no: b.dataset.p, yes: true }); load(); } catch (e) { toast(e.message); } });
+  $('xf').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (f) try { $('xr').textContent = 'File படிக்கிறது…'; await imp(await OUT.open(f)); } catch (x) { $('xr').innerHTML = '<p class="pend">' + esc(x.message) + '</p>'; } }; $('xg').onclick = e => busy(e.target, () => imp(OUT.rows($('xp').value)));
 }
-function sure(t, yes) { paint('wait', t, '', '<button class="big" id="y">ஆம், அனுப்பு</button><button class="gh" id="cl">வேண்டாம்</button>'); $('y').onclick = () => { hide(); yes(); }; $('cl').onclick = hide; }
 
-/* ---------- on-spot registration ---------- */
+/* ---------- links ---------- */
+function links() {
+  const one = (n, r, u, x) => '<div class="lk"><div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline"><b>' + esc(n) + '</b><span class="mute">' + esc(r) + '</span></div><span class="url">' + esc(u || 'Link இல்லை') + '</span><div class="btns"><button data-c="' + esc(u) + '">Copy</button><a class="btn wa" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent('Royal Matchmaking - Elite Families Meet\n' + n + ':\n' + u) + '">WhatsApp-ல் அனுப்பு</a>' + (x || '') + '</div></div>', R = { 'Super Admin': 'Super Admin', Head: 'Admin report', Gate: 'Gate: scan, ID, on-spot' };
+  $('main').innerHTML = '<h1>Links</h1><p>Password இல்லை. Link யாரிடம் இருக்கிறதோ அவர்கள் திறக்கலாம். அதனால் சரியான நபருக்கு மட்டும் அனுப்புங்கள், <b>Super Admin link-ஐ யாருக்கும் தர வேண்டாம்</b>.</p><div class="cols"><div>' + S.links.map(l => one(l.name, R[l.role] + (l.on ? '' : ' · நிறுத்தப்பட்டது'), l.link, l.role === 'Super Admin' ? '' : '<button data-o="' + l.row + '" data-v="' + (l.on ? '' : 1) + '">' + (l.on ? 'நிறுத்து' : 'மீண்டும் on') + '</button><button data-n="' + l.row + '">புதிய link</button>')).join('') + '</div><div><div class="step"><h2>Print form QR link</h2><p class="mute">எல்லோருக்கும் ஒரே link. திறந்ததும் "உங்கள் ID என்ன?" என்று கேட்கும்.</p>' + one('Interested profiles', 'Form', S.form) + '</div><div class="step" style="margin-top:16px"><h2>புதிய link சேர்</h2><label>பெயர்<input id="ln" maxlength="40" autocomplete="off"></label><label>யாருக்கு<select id="lr"><option value="Gate">Gate team</option><option value="Head">Admin report</option></select></label><button class="go" id="la">Link உருவாக்கு</button></div><p class="mute" style="margin-top:14px">ஒவ்வொரு guest-ன் தனி link: Guests பக்கத்தில் அவர் பெயரைத் தொடவும்.</p></div></div>';
+  const up = async d => { const r = await call('linkSet', d); S.links = r.links; links(); toast('மாறிவிட்டது'); };
+  $('main').querySelectorAll('[data-c]').forEach(b => b.onclick = () => copy(b.dataset.c)); $('main').querySelectorAll('[data-o]').forEach(b => b.onclick = () => busy(b, () => up({ row: b.dataset.o, on: !!b.dataset.v })));
+  $('main').querySelectorAll('[data-n]').forEach(b => b.onclick = () => sure('புதிய link கொடுக்கவா?', 'பழைய link உடனே நின்றுவிடும்', 'ஆம்', () => busy(b, () => up({ row: b.dataset.n, renew: 1 })))); $('la').onclick = e => busy(e.target, () => up({ add: $('ln').value, role: $('lr').value }));
+}
+
+/* ---------- WhatsApp settings + templates ---------- */
+const EV = 'Royal Matchmaking - Elite Families Meet', TPL = {
+  Invite: ['Invitation', 'Header: IMAGE. Category: Utility', 'Dear {{1}}, your entry for ' + EV + ' is confirmed.\n\nEntry Number: {{2}}\nDate: Sunday, 20 December 2026\nTime: 9:30 AM\nVenue: The Residency Towers, Ballroom 1, T.Nagar, Chennai\n\nPlease show the Entry Pass QR in the image above at the entrance.\n\nDuring the meeting, choose the profiles you like here: {{3}}\nThis link opens when the meeting starts.\n\nTeam Dream Alliance'],
+  Welcome: ['Welcome', 'Header: none. Category: Utility', 'Dear {{1}}, welcome to ' + EV + '. Your entry is registered.\n\nEntry Number: {{2}}\n\nWhen you like a profile shown on the screen, open this link and select its number: {{3}}\nOur team will speak to you about it.\n\nTeam Dream Alliance'],
+  Thanks: ['நன்றி + feedback', 'Header: none. Category: Utility', 'Dear {{1}}, thank you for attending ' + EV + ' today.\n\nPlease tell us how the meeting was and what we should improve: {{2}}\nIt takes one minute.\n\nYour Relationship Manager will contact you shortly.\n\nTeam Dream Alliance']
+};
+function set() {
+  const v = (k, l, x) => '<label>' + l + '<input data-set="' + k + '" value="' + esc(S.set[k]) + '" autocomplete="off" ' + (x || '') + '></label>', sel = (k, l, o) => '<label>' + l + '<select data-set="' + k + '">' + o.map(x => '<option value="' + x[0] + '"' + (String(S.set[k]).toLowerCase() === x[0].toLowerCase() ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></label>';
+  $('main').innerHTML = '<h1>WhatsApp settings</h1><div class="cols"><div class="step"><h2>AOC Portal API</h2>' + v('WhatsApp From Number', 'WhatsApp அனுப்பும் எண்', 'placeholder="+91"') + '<label>API key <small>' + (S.hasKey ? 'Save ஆகியுள்ளது. மாற்ற வேண்டும் என்றால் மட்டும் புதியதைப் போடவும்' : 'இன்னும் போடவில்லை') + '</small><input id="ak" type="password" autocomplete="off" placeholder="' + (S.hasKey ? '••••••••' : 'API key') + '"></label><button class="go" id="s1">Save</button></div><div class="step"><h2>Status தானாக வர: Webhook</h2><p>AOC Portal-ல் <b>WhatsApp → WA Utility → Webhook</b>-ல் இந்த URL-ஐப் போடவும். அதன் பிறகுதான் "சேர்ந்தது, படித்தது" எண்கள் வரும்.</p><p class="url">' + esc(S.hook || 'Web App URL முதலில் தேவை') + '</p><button id="hk">Webhook URL copy</button>' + sel('Link Needs Entry', 'Profiles யாருக்குத் தெரிய வேண்டும்?', [['Yes', 'உள்ளே entry ஆனவர்களுக்கு மட்டும்'], ['No', 'Link உள்ள எல்லோருக்கும்']]) + sel('Short Links', 'Link நீளம்', [['No', 'முழு link'], ['Yes', 'சின்ன link (config.js save செய்த பிறகு)']]) + '<button id="s2">Save</button></div>' +
+    Object.keys(TPL).map(k => '<div class="step"><h2>Template: ' + TPL[k][0] + '</h2><p class="mute">' + TPL[k][1] + '</p><div class="tpl">' + esc(TPL[k][2]) + '</div><button data-t="' + k + '">Template text copy</button>' + v(k + ' Template', 'AOC-ல் approve ஆன template பெயர்') + '<details><summary>Variables, header, button</summary>' + v(k + ' Variables', '{{1}} {{2}} {{3}} வரிசை <small>name, entry, id, link, feedback</small>') + sel(k + ' Header', 'Header', [['none', 'இல்லை'], ['image', 'Image (invitation)']]) + sel(k + ' Button', 'Link button', [['none', 'இல்லை'], ['suffix', 'URL button: கடைசிப் பகுதி மட்டும்'], ['full', 'URL button: முழு link']]) + '</details><button class="go" data-v="' + k + '">Save</button><div class="btns"><input id="tm-' + k + '" type="tel" placeholder="Test எண்" aria-label="Test எண்"><button data-e="' + k + '">Test அனுப்பு</button></div></div>').join('') + '</div>';
+  const all = b => { const o = {}; b.closest('.step').querySelectorAll('[data-set]').forEach(i => { o[i.dataset.set] = i.value; }); return o; };
+  $('s1').onclick = e => busy(e.target, async () => { await call('save', { set: all(e.target), apiKey: $('ak').value.trim() || undefined }); $('ak').value = ''; toast('Save ஆனது'); await load(); set(); }); $('s2').onclick = e => put(all(e.target)); $('hk').onclick = () => copy(S.hook);
+  $('main').querySelectorAll('[data-t]').forEach(b => b.onclick = () => copy(TPL[b.dataset.t][2])); $('main').querySelectorAll('[data-v]').forEach(b => b.onclick = () => put(all(b)));
+  $('main').querySelectorAll('[data-e]').forEach(b => b.onclick = () => busy(b, async () => { await call('test', { kind: b.dataset.e.toLowerCase(), mobile: $('tm-' + b.dataset.e).value }, 60000); toast('AOC ஏற்றுக்கொண்டது. Phone-ல் பார்க்கவும்.'); }));
+}
+
+/* ---------- gate: ID list ---------- */
+function ids() {
+  if (!$('iq')) {
+    $('main').innerHTML = '<div><h1>ID மூலம் entry</h1><p class="mute">QR வேலை செய்யவில்லை என்றால், guest சொல்லும் ID-ஐத் தேடி tick செய்யவும்</p></div><label>ID, பெயர் அல்லது mobile கடைசி 4 எண்<input id="iq" type="search" autocomplete="off" style="font-size:22px"></label><div id="il"></div>';
+    $('iq').oninput = list; $('il').onclick = e => { const b = e.target.closest('[data-k]'); if (b) look({ no: b.dataset.k }); };
+  }
+  list();
+  function list() { const q = $('iq').value.trim().toLowerCase().replace(/\s/g, ''), L = S.g.filter(g => g.state !== 'cancelled' && (!q || (g.no + g.elite + g.name + g.cand + g.last4).toLowerCase().replace(/\s/g, '').includes(q))).sort((a, b) => !!a.in - !!b.in || (a.elite || a.no).localeCompare(b.elite || b.no, 'en', { numeric: true })); $('il').innerHTML = L.map(g => '<div class="pf"><div><span class="id">' + esc(id(g)) + '</span><b>' + esc(g.name) + '</b><span class="mute">' + esc([g.elite ? no(g.no) : '', '••' + g.last4, g.paid ? '' : 'Fee not paid'].filter(Boolean).join(' · ')) + '</span></div>' + (g.in ? '<button data-k="' + esc(g.no) + '" class="did">✓ ' + g.in + ' பேர்<br>' + time(g.at) + '</button>' : '<button class="gold" data-k="' + esc(g.no) + '">வந்தார்</button>') + '</div>').join('') || '<p class="load mute">இந்த ID இல்லை. On-spot-ல் register செய்யலாம்.</p>'; }
+}
+
+/* ---------- gate: on-spot registration, nothing compulsory ---------- */
 function spot() {
-  if ($('sf')) return; const f = (id, l, x) => '<label>' + l + '<input id="' + id + '" autocomplete="off" ' + (x || '') + '></label>';
-  $('main').innerHTML = '<div><h1>On-spot registration</h1><p class="mute">புதிதாக வரும் family. 1 நிமிடத்தில் முடியும்.</p></div><form id="sf">' + f('s-name', 'Guest பெயர்', 'required maxlength="60"') + f('s-mobile', 'WhatsApp எண்', 'required type="tel" inputmode="tel" maxlength="16"') +
-    '<fieldset><legend>யாருக்கு வரன் தேடுகிறார்கள்?</legend><div class="seg" id="side"><button type="button" data-v="Groom" aria-pressed="false">மணமகன் / Groom</button><button type="button" data-v="Bride" aria-pressed="false">மணமகள் / Bride</button></div></fieldset>' +
-    f('s-cand', 'மணமகன் / மணமகள் பெயர்', 'maxlength="60"') + '<div class="two">' + f('s-age', 'வயது', 'type="number" min="18" max="80" inputmode="numeric"') + f('s-city', 'ஊர்', 'maxlength="60"') + '</div><div class="two">' + f('s-edu', 'படிப்பு', 'maxlength="60"') + f('s-job', 'வேலை / தொழில்', 'maxlength="60"') + '</div>' + f('s-comm', 'Community <small>விருப்பம் இருந்தால் மட்டும்</small>', 'maxlength="60"') +
-    '<div class="two"><label>RM<select id="s-rm"><option value="">பிறகு முடிவு செய்யலாம்</option>' + S.rms.map(r => '<option>' + esc(r) + '</option>').join('') + '</select></label><label>எப்படித் தெரியும்?<select id="s-from"><option></option><option>Friend / Family</option><option>RM</option><option>Social media</option><option>Newspaper / TV</option><option>Other</option></select></label></div>' +
-    '<label>எத்தனை பேர் வந்திருக்கிறார்கள்?<select id="s-n">' + Array.from({ length: 15 }, (_, i) => '<option>' + (i + 1) + '</option>').join('') + '</select></label><label class="ck"><input type="checkbox" id="s-ok"><span>Dream Alliance என்னை WhatsApp மற்றும் phone-ல் தொடர்புகொள்ள சம்மதம்</span></label><button class="go" id="s-go">Register செய்து உள்ளே அனுமதி</button><p id="s-msg" class="pend" role="alert"></p></form>';
-  let side = '', id = uid(); $('side').onclick = e => { if (!e.target.dataset.v) return; side = e.target.dataset.v; $('side').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === side)); };
-  $('sf').onsubmit = async e => {
-    e.preventDefault(); const v = k => $('s-' + k).value.trim();
-    if (!side) return $('s-msg').textContent = 'மணமகன் அல்லது மணமகள் தேர்வு செய்யவும்'; if (!$('s-ok').checked) return $('s-msg').textContent = 'Guest சம்மதம் தேவை';
-    $('s-go').disabled = true; $('s-msg').textContent = 'பதிவாகிறது…';
+  if ($('sf')) return; const f = (i, l, x) => '<label>' + l + '<input id="' + i + '" autocomplete="off" ' + (x || '') + '></label>', seg = (i, t, o) => '<fieldset><legend>' + t + '</legend><div class="seg" id="' + i + '">' + o.map(x => '<button type="button" data-v="' + x[0] + '" aria-pressed="' + !!x[2] + '">' + x[1] + '</button>').join('') + '</div></fieldset>';
+  $('main').innerHTML = '<div><h1>On-spot registration</h1><p class="mute">தெரிந்ததை மட்டும் நிரப்பினால் போதும். எதுவும் கட்டாயம் இல்லை.</p></div><form id="sf">' + f('s-mobile', 'WhatsApp எண் <small>இருந்தால் message, profiles link போகும்</small>', 'type="tel" inputmode="tel" maxlength="16"') + f('s-name', 'Guest பெயர்', 'maxlength="60"') + seg('s-paid', 'Registration fee ₹10,000', [['Yes', 'Paid'], ['No', 'Not paid']]) + seg('s-side', 'யாருக்கு வரன் தேடுகிறார்கள்?', [['Groom', 'மணமகன் / Groom'], ['Bride', 'மணமகள் / Bride']]) +
+    f('s-cand', 'மணமகன் / மணமகள் பெயர்', 'maxlength="60"') + '<div class="two">' + f('s-age', 'வயது', 'type="number" min="18" max="80" inputmode="numeric"') + f('s-city', 'ஊர்', 'maxlength="60"') + '</div><div class="two">' + f('s-edu', 'படிப்பு', 'maxlength="60"') + f('s-job', 'வேலை / தொழில்', 'maxlength="60"') + '</div>' + f('s-comm', 'Community', 'maxlength="60"') + '<label>RM<select id="s-rm"><option value=""></option>' + S.rms.map(r => '<option>' + esc(r) + '</option>').join('') + '</select></label><label>எத்தனை members வந்திருக்கிறார்கள்?<select id="s-n">' + Array.from({ length: 20 }, (_, i) => '<option>' + (i + 1) + '</option>').join('') + '</select></label>' + seg('s-show', 'Profile-ஐ மற்ற families-க்குக் காட்டலாமா? (கேட்டு போடவும்)', [['Yes', 'காட்டலாம்', 1], ['No', 'வேண்டாம்']]) + '<button class="go" id="s-go">உள்ளே அனுமதி</button><p id="s-msg" class="pend" role="alert"></p></form>';
+  const V = { paid: '', side: '', show: 'Yes' }, rid = uid(); Object.keys(V).forEach(k => { $('s-' + k).onclick = e => { const v = e.target.dataset.v; if (!v) return; V[k] = V[k] === v && k !== 'show' ? '' : v; $('s-' + k).querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === V[k])); }; });
+  const go = async any => {
+    const v = k => $('s-' + k).value.trim(); $('s-go').disabled = true; $('s-msg').textContent = 'பதிவாகிறது…';
     try {
-      const r = await call('walkin', { id, f: { name: v('name'), mobile: v('mobile'), side, cand: v('cand'), age: v('age'), city: v('city'), edu: v('edu'), job: v('job'), comm: v('comm'), rm: v('rm'), from: v('from'), persons: v('n'), ok: true } }, 20000);
-      $('sf').remove(); if (r.exists) { toast('இந்த எண் ஏற்கெனவே உள்ளது'); spot(); return result(r.guest.state, r.guest); }
-      if (!S.g.some(g => g.no === r.guest.no)) S.g.push(r.guest); beep(true);
-      if (r.guest.in) { paint('done', 'Welcome!', 'Register ஆகிவிட்டது', who(r.guest) + '<p class="sub" id="wl">Welcome message அனுப்புகிறது…</p><button id="cl">அடுத்த guest</button>'); $('cl').onclick = () => { hide(); spot(); }; call('welcome', { no: r.guest.no }).then(() => $('wl') && ($('wl').textContent = 'WhatsApp-ல் welcome message போனது'), er => $('wl') && ($('wl').textContent = 'Welcome message போகவில்லை: ' + er.message)); }
-      else { spot(); result(r.guest.state, r.guest); }
+      const r = await call('walkin', { id: rid, f: Object.assign({ name: v('name'), mobile: v('mobile'), cand: v('cand'), age: v('age'), city: v('city'), edu: v('edu'), job: v('job'), comm: v('comm'), rm: v('rm'), persons: v('n'), anyway: any }, V) }, 25000);
+      if (r.exists) { $('s-go').disabled = false; $('s-msg').textContent = ''; paint('wait', 'இந்த எண் ஏற்கெனவே உள்ளது', '', who(r.guest) + '<button id="y">இவர்தான், entry போடு</button><button class="gh" id="n">வேறு நபர், புதிதாகச் சேர்</button>'); $('y').onclick = () => { hide(); $('sf').remove(); spot(); result(r.guest.state, r.guest); }; $('n').onclick = () => { hide(); go(true); }; return; }
+      $('sf').remove(); if (!S.g.some(g => g.no === r.guest.no)) S.g.push(r.guest); beep(true); paint('done', 'Welcome!', 'Register ஆகிவிட்டது', who(r.guest) + '<p class="sub">' + r.guest.in + ' members · Fee ' + (r.guest.paid ? 'paid' : 'not paid') + '</p><p class="sub" id="wl"></p><button id="cl">அடுத்த guest</button>'); $('cl').onclick = () => { hide(); spot(); }; welcome(r.guest);
     } catch (er) { if ($('s-go')) { $('s-go').disabled = false; $('s-msg').textContent = er.message; } else toast(er.message); }
   };
+  $('sf').onsubmit = e => { e.preventDefault(); const m = $('s-mobile').value.replace(/\D/g, ''); if (m.length >= 10 && m.length <= 15) return go(); sure(m ? 'WhatsApp எண் சரியாக இல்லை' : 'WhatsApp எண் இல்லை', 'Message-ம் profiles link-ம் போகாது. இப்படியே தொடரவா?', 'ஆம், தொடரவும்', () => go()); };
+}
+/* message after entry: the gate does not wait for it, and the Sheet's timer sends any that fail here */
+function welcome(g) {
+  const el = $('wl'), say = t => { if (el) el.textContent = t; }; if (!g.tel) return say('WhatsApp எண் இல்லை, message போகாது'); say('Welcome message அனுப்புகிறது…');
+  call('welcome', { no: g.no }, 45000).then(() => say('WhatsApp-ல் welcome message போனது'), e => say(e.off ? 'Welcome message குறித்த நேரத்தில் போகும்' : 'Welcome message பிறகு போகும்'));
 }
 
-/* ---------- scan ---------- */
+/* ---------- gate: scan ---------- */
 function scan() {
   if ($('cam')) return lastLine();
-  $('main').innerHTML = '<div id="cam"><video id="vid" playsinline muted hidden></video><div class="f" id="fr" hidden></div><div class="m" id="cm"><p>Guest-ன் QR-ஐ scan செய்ய camera-வைத் திறக்கவும்</p><button class="gold" id="on">Camera திற</button></div></div><div id="demoScan"></div><label class="file">QR-ஐ photo எடுத்து scan செய்<input id="shot" type="file" accept="image/*" capture="environment" aria-label="Scan from a photo"></label><label>QR இல்லையா? பெயர், entry number அல்லது mobile கடைசி 4 எண்<input id="q" type="search" autocomplete="off"></label><div id="hits"></div><div class="lastl" id="ll" hidden><span id="lt"></span><button id="un">Undo</button></div><p class="off" id="of" hidden></p>';
-  $('on').onclick = startCam; $('shot').onchange = photo; lastLine(); if (demo) demo.scan(onCode);
-  $('q').oninput = () => { const q = $('q').value.trim().toLowerCase().replace(/\s/g, ''); $('hits').innerHTML = q.length < 2 ? '' : S.g.filter(g => (g.name + g.no + g.elite + g.last4).toLowerCase().replace(/\s/g, '').includes(q)).slice(0, 8).map(g => row(g, 'button', ' data-k="' + esc(g.no) + '"')).join('') || '<p class="mute">கிடைக்கவில்லை. On-spot-ல் register செய்யலாம்.</p>'; };
-  $('hits').onclick = e => { const b = e.target.closest('button'); if (b) look({ no: b.dataset.k }); };
+  $('main').innerHTML = '<div id="cam"><video id="vid" playsinline muted hidden></video><div class="f" id="fr" hidden></div><div class="m" id="cm"><p>Guest-ன் QR-ஐ scan செய்ய camera-வைத் திறக்கவும்</p><button class="gold" id="on">Camera திற</button></div></div><div id="demoScan"></div><div class="btns"><label class="file">Photo எடுத்து scan<input id="shot" type="file" accept="image/*" capture="environment" aria-label="Scan from a photo"></label><button id="toId">ID மூலம் entry</button><button id="toSpot">On-spot entry</button></div><div class="lastl" id="ll" hidden><span id="lt"></span><button id="un">Undo</button></div><p class="off" id="of" hidden></p>';
+  $('on').onclick = startCam; $('shot').onchange = photo; $('toId').onclick = () => tab('ids'); $('toSpot').onclick = () => tab('spot'); lastLine(); if (demo) demo.scan(onCode);
   $('un').onclick = async () => {
     const L = S.last; if (!L) return; $('un').disabled = true; const i = queue.findIndex(x => x.id === L.id);
     try { await call('undo', { id: L.id }).catch(e => { if (i < 0) throw e; }); if (i >= 0) queue.splice(i, 1); S.last = null; toast('Entry நீக்கப்பட்டது'); await load(); } catch (e) { toast(e.message); } $('un').disabled = false; lastLine();
@@ -156,7 +236,7 @@ let queue = [], flushing = false; const clash = []; try { queue = JSON.parse(mem
 function saveQ() { if (!demo) mem.set('q', JSON.stringify(queue)); if (!$('of')) return; $('of').hidden = !queue.length && !clash.length; $('of').textContent = (queue.length ? 'Network இல்லை: ' + queue.length + ' entry இந்த phone-ல் உள்ளது. Network வந்ததும் தானாகப் பதிவாகும். ' : '') + (clash.length ? 'இரண்டு முறை வந்த pass: ' + clash.join(', ') : ''); }
 async function flush() {
   if (flushing || !queue.length || !S.role) return; flushing = true;
-  while (queue.length) { const q = queue[0]; try { const r = await call('admit', q, 15000); if (!r.done) clash.push(q.no); queue.shift(); } catch (e) { if (e.net || e.busy || e.pin) break; clash.push(q.no); queue.shift(); } saveQ(); }
+  while (queue.length) { const q = queue[0]; try { const r = await call('admit', q, 15000); if (!r.done) clash.push(q.no); queue.shift(); } catch (e) { if (e.net || e.busy) break; clash.push(q.no); queue.shift(); } saveQ(); }
   flushing = false;
 }
 setInterval(flush, 8000); addEventListener('online', flush);
@@ -210,27 +290,30 @@ async function look(q) {
   if (g && g.state === 'valid') return result('valid', g); paint('wait', 'சரிபார்க்கிறது…', '', g ? who(g) : '');
   try { const r = await call('check', q, S.fresh ? 6000 : 25000); result(r.state, r.guest); } catch (e) { if (e.net && S.fresh) return result(g ? g.state : 'invalid', g); hide(); toast(e.message); }
 }
-function result(st, g, late) {
-  if (st === 'valid' || late) {
-    const id = uid(), pick = n => '<button data-n="' + n + '">' + n + '</button>'; beep(true);
-    paint('valid', late ? 'கூடுதல் family' : '✓ Valid', late ? 'இன்னும் எத்தனை பேர் வந்தார்கள்?' : 'Welcome to Elite Families Meet', who(g) + (late ? '' : '<p class="sub">எத்தனை பேர் வந்திருக்கிறார்கள்?' + (g.booked ? ' (booking ' + g.booked + ')' : '') + '</p>') + '<div class="nums">' + [1, 2, 3, 4, 5, 6, 7, 8].map(pick).join('') + '</div><button class="gh" id="cl">Cancel</button><p id="er" role="alert"></p>');
-    $('cl').onclick = hide; $('res').querySelector('.nums').onclick = async e => { const n = +e.target.dataset.n; if (!n) return; $('res').querySelectorAll('button').forEach(b => b.disabled = true); $('er').textContent = 'பதிவாகிறது…'; try { await admit(g, n, id, late); } catch (x) { $('res').querySelectorAll('button').forEach(b => b.disabled = false); $('er').textContent = x.message; } };
+function result(st, g, late, pay) {
+  if (st === 'unpaid' && !pay) {
+    beep(false); paint('unpaid', 'Fee not paid', 'பணம் இன்னும் பதிவாகவில்லை', who(g) + '<button id="p1">₹10,000 வாங்கியாச்சு (Paid)</button><button id="p2">பிறகு வாங்கலாம், உள்ளே விடு</button><button class="gh" id="cl">Cancel</button>'); $('p1').onclick = () => result('unpaid', g, false, 'Yes'); $('p2').onclick = () => result('unpaid', g, false, 'Later'); $('cl').onclick = hide; return;
+  }
+  if (st === 'valid' || late || pay) {
+    const i = uid(), pick = n => '<button data-n="' + n + '">' + n + '</button>'; beep(true);
+    paint('valid', late ? 'கூடுதல் family' : '✓ Valid', late ? 'இன்னும் எத்தனை பேர் வந்தார்கள்?' : 'Welcome to Elite Families Meet', who(g) + (late ? '' : '<p class="sub">எத்தனை members வந்திருக்கிறார்கள்?' + (g.booked ? ' (booking ' + g.booked + ')' : '') + '</p>') + '<div class="nums">' + [1, 2, 3, 4, 5, 6, 7, 8].map(pick).join('') + '</div><button class="gh" id="cl">Cancel</button><p id="er" role="alert"></p>');
+    $('cl').onclick = hide; $('res').querySelector('.nums').onclick = async e => { const n = +e.target.dataset.n; if (!n) return; $('res').querySelectorAll('button').forEach(b => b.disabled = true); $('er').textContent = 'பதிவாகிறது…'; try { await admit(g, n, i, late, pay); } catch (x) { $('res').querySelectorAll('button').forEach(b => b.disabled = false); $('er').textContent = x.message; } };
     return;
   }
-  beep(false); const T = { in: ['Already entered', 'இந்த QR ஏற்கெனவே பயன்படுத்தப்பட்டது'], invalid: ['Not valid', 'இது செல்லாத QR'], cancelled: ['Cancelled', 'இந்த pass ரத்து செய்யப்பட்டது'], unpaid: ['Payment pending', 'Help desk-க்கு அனுப்பவும்'] }[st];
-  paint(st, T[0], T[1], (g ? who(g) : '') + (st === 'in' ? '<p class="sub">' + g.in + ' பேர் · ' + time(g.at) + (g.gate ? ' · ' + esc(g.gate) : '') + '</p>' : '') + '<button id="cl">அடுத்த scan</button>' + (st === 'in' ? '<button class="gh" id="lt2">அதே family-ல் இன்னும் சிலர் வந்தார்கள்</button>' : ''));
+  beep(false); const T = { in: ['Already entered', 'இந்த guest ஏற்கெனவே உள்ளே வந்துவிட்டார்'], invalid: ['Not valid', 'இது செல்லாத QR'], cancelled: ['Cancelled', 'இந்த pass ரத்து செய்யப்பட்டது'] }[st];
+  paint(st, T[0], T[1], (g ? who(g) : '') + (st === 'in' ? '<p class="sub">' + g.in + ' பேர் · ' + time(g.at) + '</p>' : '') + '<button id="cl">அடுத்த guest</button>' + (st === 'in' ? '<button class="gh" id="lt2">அதே family-ல் இன்னும் சிலர் வந்தார்கள்</button>' : ''));
   $('cl').onclick = hide; if ($('lt2')) $('lt2').onclick = () => result('valid', g, true);
 }
-async function admit(g, n, id, late) {
-  const q = { no: g.no, n, id, late: !!late, at: Date.now() }; let x = g, off = false;
-  try { const r = await call('admit', q, 6000); if (!r.done) return result(r.state, r.guest); x = r.guest; const i = S.g.findIndex(y => y.no === g.no); if (i >= 0) S.g[i] = x; }
+async function admit(g, n, i, late, pay) {
+  const q = { no: g.no, n, id: i, late: !!late, pay: pay || '', at: Date.now() }; let x = g, off = false;
+  try { const r = await call('admit', q, 8000); if (!r.done) return result(r.state, r.guest); x = r.guest; const j = S.g.findIndex(y => y.no === g.no); if (j >= 0) S.g[j] = x; }
   // No network: accept from the list on this phone and record it later. The same ID is never counted twice.
   catch (e) { if (!e.net || !S.fresh) throw e; queue.push(q); x = bump(g.no, n) || g; off = true; }
-  S.last = { id, name: g.name, n }; lastLine(); if ($('q')) { $('q').value = ''; $('hits').innerHTML = ''; } beep(true);
-  paint('done', 'Welcome!', n + ' பேர் உள்ளே', who(x) + (off ? '<p>Network இல்லை. Phone-ல் சேமிக்கப்பட்டது.</p>' : '') + '<button id="cl">அடுத்த scan</button>'); $('cl').onclick = hide; timer = setTimeout(hide, 2200);
+  S.last = { id: i, name: g.name, n }; lastLine(); if (S.tab === 'ids') { $('iq').value = ''; ids(); } beep(true);
+  paint('done', 'Welcome!', n + ' பேர் உள்ளே', who(x) + (off ? '<p>Network இல்லை. Phone-ல் சேமிக்கப்பட்டது.</p>' : '<p class="sub" id="wl"></p>') + '<button id="cl">அடுத்த guest</button>'); $('cl').onclick = hide; timer = setTimeout(hide, 2600); if (!off && !late) welcome(x);
 }
 
-window.APP = { S, load, stopCam, go(k) { key = k; S.tab = ''; S.open = null; stopCam(); $('toast').hidden = true; scrollTo(0, 0); load(true); } };
+window.APP = { S, load, stopCam, tab, frame, liked, stats, go(k) { key = k; S.tab = ''; S.open = null; stopCam(); $('toast').hidden = true; $('res').hidden = true; S.busy = false; scrollTo(0, 0); return load(true); } };
 if (demo) demo.bar();
 load(true).then(flush);
 }
