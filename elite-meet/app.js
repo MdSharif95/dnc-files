@@ -201,7 +201,7 @@ function shareCard(g, cv) {
 }
 /* RM: the own customer's invitation */
 async function rmCard(g) {
-  paint('wait', g.name, id(g), '<canvas id="rc"></canvas><button id="rs">Invitation படத்தை share செய்</button><a class="btn wa" target="_blank" rel="noopener" href="' + esc(wa(g)) + '">WhatsApp-ல் link அனுப்பு</a><button class="gh" id="cl">மூடு</button>');
+  paint('wait', g.name, id(g), '<canvas id="rc"></canvas><button id="rs">Invitation படத்தை share செய்</button><a class="btn wa" target="_blank" rel="noopener" href="' + esc(wa(g)) + '">WhatsApp-ல் link அனுப்பு</a><button class="gh" id="cl">Close</button>');
   $('cl').onclick = hide; $('rs').disabled = true; try { await INVITE.draw($('rc'), g); $('rs').disabled = false; $('rs').onclick = () => shareCard(g, $('rc')); } catch (e) { toast('Invitation படம் திறக்கவில்லை'); }
 }
 async function guest(g) {
