@@ -67,7 +67,7 @@ window.GUEST = (() => {
   function rows() {
     if (!$('gl')) return; const mine = new Set(D.picks), f = q.toLowerCase().replace(/\s/g, ''); $('pc').textContent = mine.size; $('gs').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.s === side));
     // A number typed in the search looks through every profile, whatever tab is open.
-    const L = D.list.filter(p => f ? (p.id + (p.e || '') + p.name).toLowerCase().replace(/\s/g, '').includes(f) : side === 'all' || mine.has(p.no));
+    const num = p => (/^RD\s*(\d+)/i.exec(p.no) || [0, 1e9])[1] * 1; D.list.sort((a, b) => num(a) - num(b)); const L = D.list.filter(p => f ? (p.id + (p.e || '') + p.name).toLowerCase().replace(/\s/g, '').includes(f) : side === 'all' || mine.has(p.no));
     $('gl').innerHTML = L.map(p => '<div class="pf"><div><span class="id">' + esc(no(p.id)) + '</span><b>' + esc(p.name) + '</b><span class="mute">' + esc([p.side === 'Groom' ? 'மணமகன்' : p.side === 'Bride' ? 'மணமகள்' : '', p.age && p.age + ' வயது', p.edu, p.job, p.city].filter(Boolean).join(' · ')) + '</span></div>' + (mine.has(p.no) ? '<span class="did">✓ தேர்வு செய்தீர்கள்</span>' : '<button class="gold" data-p="' + esc(p.no) + '">Interested</button>') + '</div>').join('') || '<p class="load mute">' + (side === 'my' && !f ? 'இன்னும் எதுவும் தேர்வு செய்யவில்லை' : 'இந்த எண்ணில் profile இல்லை') + '</p>';
   }
   function like(p) {
